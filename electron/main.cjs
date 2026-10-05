@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, shell, nativeTheme } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, nativeTheme, globalShortcut } = require('electron');
 const path = require('path');
 const http = require('http');
 const { spawn } = require('child_process');
@@ -27,9 +27,9 @@ if (!gotTheLock) {
 
 function resolveBackendPath() {
   const possiblePaths = [
-    path.join(__dirname, '../backend/dist/index.js'),
-    path.join(process.resourcesPath, 'backend/dist/index.js'),
     path.join(process.resourcesPath, 'app.asar.unpacked/backend/dist/index.js'),
+    path.join(process.resourcesPath, 'backend/dist/index.js'),
+    path.join(__dirname, '../backend/dist/index.js'),
   ];
   return possiblePaths.find((p) => fs.existsSync(p));
 }
@@ -43,24 +43,161 @@ function startBackend() {
 
   console.log(`Starting backend from: ${backendPath}`);
 
+  // Persistent user uploads directory
+  const userDataDir = app.getPath('userData');
+  const userUploadsDir = path.join(userDataDir, 'uploads');
+  if (!fs.existsSync(userUploadsDir)) {
+    try {
+      fs.mkdirSync(userUploadsDir, { recursive: true });
+    } catch (e) {
+      console.warn('Failed to create user uploads directory:', e);
+    }
+  }
+
+  // Sync existing uploads from repo/resources into user uploads directory
+  const potentialSourceUploadDirs = [
+    path.join(__dirname, '../backend/uploads'),
+    path.join(__dirname, '../uploads'),
+    path.join(process.resourcesPath, 'backend/uploads'),
+    path.join(process.resourcesPath, 'app.asar.unpacked/backend/uploads'),
+    path.join(process.cwd(), 'uploads'),
+    path.join(process.cwd(), 'backend/uploads'),
+  ];
+
+  potentialSourceUploadDirs.forEach((srcDir) => {
+    try {
+      if (fs.existsSync(srcDir)) {
+        const files = fs.readdirSync(srcDir);
+        files.forEach((file) => {
+          const srcPath = path.join(srcDir, file);
+          const destPath = path.join(userUploadsDir, file);
+          if (fs.statSync(srcPath).isFile() && !fs.existsSync(destPath)) {
+            fs.copyFileSync(srcPath, destPath);
+            console.log(`Synced attachment to user uploads: ${file}`);
+          }
+        });
+      }
+    } catch (e) {
+      // Ignored non-critical copy warning
+    }
+  });
+
+  const envConfig = {
+    PORT: String(BACKEND_PORT),
+    NODE_ENV: 'production',
+    DATABASE_URL: 'mysql://user:password@localhost:3306/unimanager',
+    JWT_ACCESS_SECRET: 'unimanager_access_super_secret_key_12345!',
+    JWT_REFRESH_SECRET: 'unimanager_refresh_super_secret_key_54321!',
+    JWT_ACCESS_EXPIRY: '15m',
+    JWT_REFRESH_EXPIRY: '7d',
+    CLIENT_URL: 'http://localhost:5173',
+  };
+
+  // Try reading any available .env file to override defaults
+  const possibleEnvFiles = [
+    path.join(__dirname, '../backend/.env'),
+    path.join(__dirname, '.env'),
+    path.join(process.resourcesPath, 'backend/.env'),
+    path.join(process.resourcesPath, 'app.asar.unpacked/backend/.env'),
+    path.join(path.resolve(path.dirname(backendPath), '..'), '.env'),
+  ];
+
+  for (const envFile of possibleEnvFiles) {
+    try {
+      if (fs.existsSync(envFile)) {
+        const content = fs.readFileSync(envFile, 'utf8');
+        content.split(/\r?\n/).forEach((line) => {
+          const trimmed = line.trim();
+          if (trimmed && !trimmed.startsWith('#')) {
+            const idx = trimmed.indexOf('=');
+            if (idx !== -1) {
+              const k = trimmed.slice(0, idx).trim();
+              let v = trimmed.slice(idx + 1).trim();
+              if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
+                v = v.slice(1, -1);
+              }
+              if (k && v) {
+                envConfig[k] = v;
+              }
+            }
+          }
+        });
+        break;
+      }
+    } catch (e) {
+      // Ignored
+    }
+  }
+
+  const backendRootDir = path.resolve(path.dirname(backendPath), '..');
+  const backendNodeModules = path.join(backendRootDir, 'node_modules');
+
+  const possibleFrontendPaths = [
+    path.join(process.resourcesPath, 'app.asar.unpacked/frontend/dist'),
+    path.join(process.resourcesPath, 'frontend/dist'),
+    path.join(__dirname, '../frontend/dist'),
+  ];
+  const resolvedFrontendDist = possibleFrontendPaths.find((p) => {
+    try {
+      return fs.existsSync(p) && fs.existsSync(path.join(p, 'index.html'));
+    } catch {
+      return false;
+    }
+  });
+
   const env = {
     ...process.env,
+    ...envConfig,
     ELECTRON_RUN_AS_NODE: '1',
     PORT: String(BACKEND_PORT),
     NODE_ENV: 'production',
+    UPLOADS_DIR: userUploadsDir,
+    NODE_PATH: backendNodeModules,
+    FRONTEND_DIST: resolvedFrontendDist || '',
   };
+
+  if (!fs.existsSync(userDataDir)) {
+    try {
+      fs.mkdirSync(userDataDir, { recursive: true });
+    } catch (e) {
+      // Ignored
+    }
+  }
+
+  const logPath = path.join(userDataDir, 'backend.log');
+  let logStream = null;
+  try {
+    logStream = fs.createWriteStream(logPath, { flags: 'a' });
+    logStream.write(`\n=== Backend Start: ${new Date().toISOString()} ===\n`);
+    logStream.write(`Entry: ${backendPath}\nRoot: ${backendRootDir}\nNodeModules: ${backendNodeModules}\nFrontendDist: ${resolvedFrontendDist}\n`);
+  } catch (e) {
+    // Ignore
+  }
 
   backendProcess = spawn(process.execPath, [backendPath], {
     env,
-    stdio: 'inherit',
+    cwd: backendRootDir,
+    stdio: ['ignore', 'pipe', 'pipe'],
     windowsHide: true,
   });
 
+  backendProcess.stdout?.on('data', (data) => {
+    if (logStream) logStream.write(`[OUT] ${data}`);
+    console.log(`[Backend] ${data}`);
+  });
+
+  backendProcess.stderr?.on('data', (data) => {
+    if (logStream) logStream.write(`[ERR] ${data}`);
+    console.error(`[Backend ERR] ${data}`);
+  });
+
   backendProcess.on('error', (err) => {
+    if (logStream) logStream.write(`[PROCESS ERROR] ${err}\n`);
     console.error('Failed to start backend process:', err);
   });
 
   backendProcess.on('exit', (code, signal) => {
+    if (logStream) logStream.write(`[PROCESS EXIT] code: ${code}, signal: ${signal}\n`);
     console.log(`Backend process exited with code ${code}, signal ${signal}`);
   });
 }
@@ -123,6 +260,7 @@ function createMainWindow() {
       nodeIntegration: false,
       contextIsolation: true,
       spellcheck: true,
+      plugins: true,
     },
   });
 
@@ -158,8 +296,11 @@ function createMainWindow() {
     mainWindow.show();
   });
 
-  // Open external links in user's default browser
+  // Open external links in user's default browser, but keep internal/backend URLs inside
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.includes('localhost') || url.includes('127.0.0.1')) {
+      return { action: 'allow' };
+    }
     if (url.startsWith('http://') || url.startsWith('https://')) {
       shell.openExternal(url);
       return { action: 'deny' };
@@ -211,6 +352,15 @@ app.whenReady().then(() => {
   }
   createMainWindow();
 
+  // Register global shortcut to summon the app
+  globalShortcut.register('CommandOrControl+Shift+U', () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+    }
+  });
+
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
       createMainWindow();
@@ -233,9 +383,13 @@ function cleanup() {
   }
 }
 
-app.on('before-quit', cleanup);
+app.on('before-quit', () => {
+  cleanup();
+  globalShortcut.unregisterAll();
+});
 app.on('window-all-closed', () => {
   cleanup();
+  globalShortcut.unregisterAll();
   if (process.platform !== 'darwin') {
     app.quit();
   }
