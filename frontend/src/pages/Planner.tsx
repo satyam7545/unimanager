@@ -198,22 +198,22 @@ export const Planner: React.FC = () => {
         <div className="flex items-center gap-3">
           <button
             onClick={() => handleShiftDate(-1)}
-            className="p-2 border border-white/5 bg-white/[0.02] hover:bg-white/[0.05] text-zinc-400 hover:text-white rounded-lg transition-colors"
+            className="p-2 border border-border bg-secondary/50 hover:bg-secondary text-muted-foreground hover:text-foreground rounded-xl transition-colors shadow-2xs"
           >
             <ChevronLeft className="w-5 h-5" />
           </button>
           
           <div className="text-center sm:text-left">
-            <h2 className="text-xl md:text-2xl font-extrabold text-white flex items-center gap-2 justify-center sm:justify-start">
+            <h2 className="text-xl md:text-2xl font-extrabold text-foreground flex items-center gap-2 justify-center sm:justify-start">
               <Calendar className="w-5 h-5 text-primary" />
               <span>{selectedDate.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })}</span>
             </h2>
-            <p className="text-xs text-zinc-500 mt-0.5">Day scheduler slot allocation</p>
+            <p className="text-xs text-muted-foreground mt-0.5">Day scheduler slot allocation</p>
           </div>
 
           <button
             onClick={() => handleShiftDate(1)}
-            className="p-2 border border-white/5 bg-white/[0.02] hover:bg-white/[0.05] text-zinc-400 hover:text-white rounded-lg transition-colors"
+            className="p-2 border border-border bg-secondary/50 hover:bg-secondary text-muted-foreground hover:text-foreground rounded-xl transition-colors shadow-2xs"
           >
             <ChevronRight className="w-5 h-5" />
           </button>
@@ -221,26 +221,26 @@ export const Planner: React.FC = () => {
 
         <button
           onClick={handleGoToToday}
-          className="h-10 px-4 rounded-lg border border-white/5 bg-white/[0.02] hover:bg-white/[0.05] text-white font-semibold text-sm transition-all"
+          className="h-10 px-4 rounded-xl border border-border bg-secondary/50 hover:bg-secondary text-foreground font-semibold text-sm transition-all shadow-2xs"
         >
           Go To Today
         </button>
       </div>
 
       {/* Completion Tracker Bar */}
-      <div className="p-4 border border-white/5 bg-zinc-950/20 backdrop-blur-md rounded-2xl flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="p-4 border border-border bg-card/70 backdrop-blur-md rounded-2xl flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-xs">
         <div className="shrink-0">
-          <span className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">Day Progress Indicators</span>
-          <h3 className="text-sm font-bold text-white mt-1">
+          <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Day Progress Indicators</span>
+          <h3 className="text-sm font-bold text-foreground mt-1">
             {completedTasksCount} of {totalTasksCount} tasks completed ({completionRatio}%)
           </h3>
         </div>
 
         {/* Progress slide gauge */}
-        <div className="flex-1 max-w-lg w-full h-2 bg-white/5 rounded-full overflow-hidden relative border border-white/5">
+        <div className="flex-1 max-w-lg w-full h-2 bg-secondary rounded-full overflow-hidden relative border border-border">
           <div
             style={{ width: `${completionRatio}%` }}
-            className="absolute left-0 top-0 bottom-0 bg-gradient-to-r from-primary to-violet-400 transition-all duration-500"
+            className="absolute left-0 top-0 bottom-0 bg-gradient-to-r from-primary to-indigo-500 transition-all duration-500"
           />
         </div>
       </div>
@@ -273,9 +273,9 @@ export const Planner: React.FC = () => {
               }`}
             >
               {/* Column title */}
-              <div className="flex items-center justify-between border-b border-white/5 pb-2 shrink-0">
-                <span className="font-bold text-sm text-zinc-300 tracking-wide">{slotMeta.emoji} {slotMeta.label}</span>
-                <span className="text-xs bg-white/5 px-2 py-0.5 rounded-full text-zinc-400 font-semibold">{list.length}</span>
+              <div className="flex items-center justify-between border-b border-border pb-2 shrink-0">
+                <span className="font-bold text-sm text-foreground tracking-wide">{slotMeta.emoji} {slotMeta.label}</span>
+                <span className="text-xs bg-secondary border border-border px-2 py-0.5 rounded-full text-muted-foreground font-semibold">{list.length}</span>
               </div>
 
               {/* Inline task adder */}
@@ -286,11 +286,11 @@ export const Planner: React.FC = () => {
                   value={inputs[slot]}
                   onChange={(e) => handleInputChange(slot, e.target.value)}
                   placeholder="Quick add task..."
-                  className="flex-1 h-9 px-3 rounded-lg text-xs text-white glass-input"
+                  className="flex-1 h-9 px-3 rounded-xl text-xs text-foreground glass-input"
                 />
                 <button
                   type="submit"
-                  className="w-9 h-9 flex items-center justify-center rounded-lg bg-primary hover:bg-primary/95 text-white transition-all active:scale-95"
+                  className="w-9 h-9 flex items-center justify-center rounded-xl bg-primary hover:bg-primary/95 text-primary-foreground transition-all active:scale-95 shadow-xs"
                 >
                   <Plus className="w-4 h-4" />
                 </button>
@@ -300,10 +300,10 @@ export const Planner: React.FC = () => {
               <div className="flex-1 overflow-y-auto space-y-3 pr-1">
                 {isLoading ? (
                   <div className="space-y-2 animate-pulse">
-                    <div className="h-10 bg-white/5 rounded-lg border border-white/5" />
+                    <div className="h-10 bg-secondary/40 rounded-xl border border-border" />
                   </div>
                 ) : list.length === 0 ? (
-                  <p className="text-xs text-zinc-600 italic py-2">No tasks scheduled. Drag tasks here.</p>
+                  <p className="text-xs text-muted-foreground italic py-2">No tasks scheduled. Drag tasks here.</p>
                 ) : (
                   list.map((task: any) => {
                     const isDone = task.status === 'DONE';
@@ -319,22 +319,22 @@ export const Planner: React.FC = () => {
                       >
                         <GlassCard
                           hoverEffect={true}
-                          className={`border-white/5 !p-3 flex items-start gap-2.5 group transition-shadow ${slotGlow}`}
+                          className={`border-border !p-3 flex items-start gap-2.5 group transition-shadow shadow-2xs ${slotGlow}`}
                         >
                         <button
                           onClick={() => handleToggleTask(task.id, task.status)}
-                          className="mt-0.5 text-zinc-500 hover:text-white transition-colors shrink-0"
+                          className="mt-0.5 text-muted-foreground hover:text-foreground transition-colors shrink-0"
                         >
                           {isDone ? (
                             <CheckCircle2 className="w-4 h-4 text-primary fill-primary/10" />
                           ) : (
-                            <Circle className="w-4 h-4 text-zinc-600 hover:border-zinc-400" />
+                            <Circle className="w-4 h-4 text-muted-foreground hover:border-foreground/40" />
                           )}
                         </button>
                         
                         <div className="flex-1 min-w-0">
                           <span className={`text-xs font-semibold block leading-tight truncate ${
-                            isDone ? 'text-zinc-500 line-through' : 'text-zinc-200'
+                            isDone ? 'text-muted-foreground line-through' : 'text-foreground'
                           }`}>
                             {task.title}
                           </span>
@@ -344,13 +344,13 @@ export const Planner: React.FC = () => {
                           <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
                             <button
                               onClick={(e) => handleConfirmDelete(task.id, e)}
-                              className="px-1.5 py-0.5 text-[9px] rounded bg-red-500/10 border border-red-500/20 text-red-400 hover:bg-red-500/20 font-bold transition-colors"
+                              className="px-1.5 py-0.5 text-[9px] rounded bg-rose-500/10 border border-rose-500/20 text-rose-500 hover:bg-rose-500/20 font-bold transition-colors"
                             >
                               Yes
                             </button>
                             <button
                               onClick={(e) => { e.stopPropagation(); setConfirmDeleteId(null); }}
-                              className="px-1.5 py-0.5 text-[9px] rounded bg-white/5 border border-white/10 text-zinc-400 hover:text-white font-bold transition-colors"
+                              className="px-1.5 py-0.5 text-[9px] rounded bg-secondary border border-border text-muted-foreground hover:text-foreground font-bold transition-colors"
                             >
                               No
                             </button>
@@ -358,7 +358,7 @@ export const Planner: React.FC = () => {
                         ) : (
                           <button
                             onClick={() => handleDeleteTask(task.id)}
-                            className="p-1 text-zinc-700 hover:text-red-400 opacity-0 group-hover:opacity-100 transition-opacity rounded shrink-0"
+                            className="p-1 text-muted-foreground hover:text-rose-500 opacity-0 group-hover:opacity-100 transition-opacity rounded shrink-0"
                             title="Delete task"
                           >
                             <Trash2 className="w-3.5 h-3.5" />

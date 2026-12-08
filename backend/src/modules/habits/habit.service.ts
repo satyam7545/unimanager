@@ -1,6 +1,7 @@
 import { HabitRepository } from './habit.repository';
 import { NotFoundError, ForbiddenError } from '../../utils/errors';
 import { Habit, HabitLog } from '@prisma/client';
+import { prisma } from '../../utils/prisma';
 
 export class HabitService {
   private repository = new HabitRepository();
@@ -139,30 +140,25 @@ export class HabitService {
 
   private async incrementUserStreak(userId: string) {
     try {
-      const user = await globalThis.prisma?.user.findUnique({ where: { id: userId } });
+      const user = await prisma.user.findUnique({ where: { id: userId } });
       if (!user) return;
 
-      const lastActive = new Date(user.lastActiveAt);
-      const today = new Date();
-      
-      const isYesterday = 
-        lastActive.getDate() === today.getDate() - 1 &&
-        lastActive.getMonth() === today.getMonth() &&
-        lastActive.getFullYear() === today.getFullYear();
-      
-      const isToday = 
-        lastActive.getDate() === today.getDate() &&
-        lastActive.getMonth() === today.getMonth() &&
-        lastActive.getFullYear() === today.getFullYear();
+      const startOfLastActive = new Date(user.lastActiveAt);
+      startOfLastActive.setHours(0, 0, 0, 0);
+
+      const startOfToday = new Date();
+      startOfToday.setHours(0, 0, 0, 0);
+
+      const diffDays = Math.round((startOfToday.getTime() - startOfLastActive.getTime()) / (1000 * 60 * 60 * 24));
 
       let nextStreak = user.studyStreak;
-      if (user.studyStreak === 0 || isYesterday) {
+      if (user.studyStreak === 0 || diffDays === 1) {
         nextStreak += 1;
-      } else if (!isToday && !isYesterday) {
-        nextStreak = 1; // broken user streak resets
+      } else if (diffDays > 1) {
+        nextStreak = 1; // broken user streak resets to 1
       }
 
-      await globalThis.prisma?.user.update({
+      await prisma.user.update({
         where: { id: userId },
         data: {
           studyStreak: nextStreak,
@@ -170,7 +166,7 @@ export class HabitService {
         },
       });
     } catch (e) {
-      // silent fail
+      console.warn('Failed to increment user streak:', e);
     }
   }
 }

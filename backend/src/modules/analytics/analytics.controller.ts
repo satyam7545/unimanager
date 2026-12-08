@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { prisma } from '../../utils/prisma';
 import { BadRequestError } from '../../utils/errors';
+import { TASK_PROXY_HOURS } from '../dashboard/studyHours';
 
 export class AnalyticsController {
   getStatistics = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
@@ -82,7 +83,7 @@ export class AnalyticsController {
           productivityByDay[dayKey].total += 1;
           if (task.status === 'DONE') {
             productivityByDay[dayKey].completed += 1;
-            studyHoursByDay[dayKey] += 1.5; // proxy hours
+            studyHoursByDay[dayKey] += TASK_PROXY_HOURS; // proxy hours
           }
         }
       });

@@ -1,16 +1,13 @@
 import { Request, Response, NextFunction } from 'express';
 import { NoteService } from './note.service';
-import { BadRequestError } from '../../utils/errors';
+import { getAuthUserId } from '../../utils/auth';
 
 export class NoteController {
   private service = new NoteService();
 
   getAll = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      if (!req.user) {
-        throw new BadRequestError('User session context missing.');
-      }
-
+      const userId = getAuthUserId(req);
       const { search, folderId, subjectId, isPinned, isFavorite, semester } = req.query;
 
       const filters = {
@@ -24,7 +21,7 @@ export class NoteController {
         ...(semester && { semester: String(semester) }),
       };
 
-      const notes = await this.service.getAllNotes(req.user.userId, filters);
+      const notes = await this.service.getAllNotes(userId, filters);
 
       res.status(200).json({
         status: 'success',
@@ -38,10 +35,7 @@ export class NoteController {
 
   getById = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      if (!req.user) {
-        throw new BadRequestError('User session context missing.');
-      }
-      const note = await this.service.getNoteDetails(req.params.id, req.user.userId);
+      const note = await this.service.getNoteDetails(req.params.id, getAuthUserId(req));
       res.status(200).json({
         status: 'success',
         data: { note },
@@ -53,10 +47,7 @@ export class NoteController {
 
   create = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      if (!req.user) {
-        throw new BadRequestError('User session context missing.');
-      }
-      const note = await this.service.createNote(req.user.userId, req.body);
+      const note = await this.service.createNote(getAuthUserId(req), req.body);
       res.status(201).json({
         status: 'success',
         data: { note },
@@ -68,14 +59,11 @@ export class NoteController {
 
   update = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      if (!req.user) {
-        throw new BadRequestError('User session context missing.');
-      }
       const { title, content, isRichText, isPinned, isFavorite, folderId, subjectId, semester, tags } = req.body;
-      
+
       const note = await this.service.updateNote(
         req.params.id,
-        req.user.userId,
+        getAuthUserId(req),
         { title, content, isRichText, isPinned, isFavorite, folderId, subjectId, semester },
         tags
       );
@@ -91,10 +79,7 @@ export class NoteController {
 
   delete = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      if (!req.user) {
-        throw new BadRequestError('User session context missing.');
-      }
-      await this.service.deleteNote(req.params.id, req.user.userId);
+      await this.service.deleteNote(req.params.id, getAuthUserId(req));
       res.status(200).json({
         status: 'success',
         message: 'Note deleted successfully.',

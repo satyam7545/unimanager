@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useMutation, useQueryClient, useQuery } from '@tanstack/react-query';
 import { Pin, Star, CheckCircle, CloudLightning, RefreshCw, Eye, Edit3, Tag as TagIcon, Paperclip, Plus, Sparkles, Clock, X, Layers, Copy, Check } from 'lucide-react';
 import { api } from '@/services/api';
@@ -11,6 +12,7 @@ interface NoteEditorProps {
 }
 
 export const NoteEditor: React.FC<NoteEditorProps> = ({ noteId }) => {
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
@@ -502,6 +504,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({ noteId }) => {
               if (noteId) {
                 localStorage.setItem('selectedNoteIdForAI', noteId);
                 useUIStore.getState().setActiveSection('AI Assistant');
+                navigate('/ai');
               }
             }}
             className="p-2 rounded-lg border border-white/5 text-zinc-500 hover:text-white hover:bg-white/5 transition-colors flex items-center gap-1.5"

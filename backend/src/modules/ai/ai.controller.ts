@@ -1,20 +1,14 @@
 import { Request, Response, NextFunction } from 'express';
-import { AIService } from './ai.service';
+import { aiConversationService } from './ai.conversation.service';
+import { aiStudyToolsService } from './ai.studyTools.service';
+import { getAuthUserId } from '../../utils/auth';
 import { BadRequestError } from '../../utils/errors';
 
 export class AIController {
-  private service = new AIService();
-
   getSettings = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      if (!req.user) {
-        throw new BadRequestError('User session context missing.');
-      }
-      const settings = await this.service.getSettings(req.user.userId);
-      res.status(200).json({
-        status: 'success',
-        data: { settings },
-      });
+      const settings = await aiConversationService.getSettings(getAuthUserId(req));
+      res.status(200).json({ status: 'success', data: { settings } });
     } catch (error) {
       next(error);
     }
@@ -22,14 +16,8 @@ export class AIController {
 
   saveSettings = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      if (!req.user) {
-        throw new BadRequestError('User session context missing.');
-      }
-      const settings = await this.service.saveSettings(req.user.userId, req.body);
-      res.status(200).json({
-        status: 'success',
-        data: { settings },
-      });
+      const settings = await aiConversationService.saveSettings(getAuthUserId(req), req.body);
+      res.status(200).json({ status: 'success', data: { settings } });
     } catch (error) {
       next(error);
     }
@@ -37,15 +25,8 @@ export class AIController {
 
   listConversations = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      if (!req.user) {
-        throw new BadRequestError('User session context missing.');
-      }
-      const conversations = await this.service.listConversations(req.user.userId);
-      res.status(200).json({
-        status: 'success',
-        results: conversations.length,
-        data: { conversations },
-      });
+      const conversations = await aiConversationService.listConversations(getAuthUserId(req));
+      res.status(200).json({ status: 'success', results: conversations.length, data: { conversations } });
     } catch (error) {
       next(error);
     }
@@ -53,14 +34,8 @@ export class AIController {
 
   createConversation = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      if (!req.user) {
-        throw new BadRequestError('User session context missing.');
-      }
-      const conversation = await this.service.createConversation(req.user.userId);
-      res.status(201).json({
-        status: 'success',
-        data: { conversation },
-      });
+      const conversation = await aiConversationService.createConversation(getAuthUserId(req));
+      res.status(201).json({ status: 'success', data: { conversation } });
     } catch (error) {
       next(error);
     }
@@ -68,14 +43,8 @@ export class AIController {
 
   deleteConversation = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      if (!req.user) {
-        throw new BadRequestError('User session context missing.');
-      }
-      await this.service.deleteConversation(req.params.id, req.user.userId);
-      res.status(200).json({
-        status: 'success',
-        message: 'Conversation deleted successfully.',
-      });
+      await aiConversationService.deleteConversation(req.params.id, getAuthUserId(req));
+      res.status(200).json({ status: 'success', message: 'Conversation deleted successfully.' });
     } catch (error) {
       next(error);
     }
@@ -83,15 +52,8 @@ export class AIController {
 
   getMessages = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      if (!req.user) {
-        throw new BadRequestError('User session context missing.');
-      }
-      const messages = await this.service.getMessages(req.params.id, req.user.userId);
-      res.status(200).json({
-        status: 'success',
-        results: messages.length,
-        data: { messages },
-      });
+      const messages = await aiConversationService.getMessages(req.params.id, getAuthUserId(req));
+      res.status(200).json({ status: 'success', results: messages.length, data: { messages } });
     } catch (error) {
       next(error);
     }
@@ -99,20 +61,14 @@ export class AIController {
 
   sendMessage = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      if (!req.user) {
-        throw new BadRequestError('User session context missing.');
-      }
       const { content, includeRag } = req.body;
-      const message = await this.service.sendMessage(
-        req.user.userId,
+      const message = await aiConversationService.sendMessage(
+        getAuthUserId(req),
         req.params.id,
         content,
         includeRag ?? true
       );
-      res.status(201).json({
-        status: 'success',
-        data: { message },
-      });
+      res.status(201).json({ status: 'success', data: { message } });
     } catch (error) {
       next(error);
     }
@@ -120,33 +76,26 @@ export class AIController {
 
   streamMessage = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      if (!req.user) {
-        throw new BadRequestError('User session context missing.');
-      }
+      const userId = getAuthUserId(req);
       const { content, includeRag } = req.body;
       const conversationId = req.params.id;
 
-      // Set headers for Server-Sent Events
       res.setHeader('Content-Type', 'text/event-stream');
       res.setHeader('Cache-Control', 'no-cache');
       res.setHeader('Connection', 'keep-alive');
       res.flushHeaders();
 
-      const sendSse = (event: string, data: any) => {
+      const sendSse = (event: string, data: unknown) => {
         res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
       };
 
-      const message = await this.service.streamMessage(
-        req.user.userId,
+      const message = await aiConversationService.streamMessage(
+        userId,
         conversationId,
         content,
         includeRag ?? true,
-        (chunk: string) => {
-          sendSse('chunk', { chunk });
-        },
-        (context: string) => {
-          sendSse('context', { context });
-        }
+        (chunk: string) => sendSse('chunk', { chunk }),
+        (context: string) => sendSse('context', { context })
       );
 
       sendSse('done', { message });
@@ -163,17 +112,12 @@ export class AIController {
 
   summarizePDF = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      if (!req.user) {
-        throw new BadRequestError('User session context missing.');
-      }
+      const userId = getAuthUserId(req);
       if (!req.file) {
         throw new BadRequestError('No PDF file uploaded.');
       }
-      const summary = await this.service.summarizePDF(req.user.userId, req.file);
-      res.status(200).json({
-        status: 'success',
-        data: { summary },
-      });
+      const summary = await aiStudyToolsService.summarizePDF(userId, req.file);
+      res.status(200).json({ status: 'success', data: { summary } });
     } catch (error) {
       next(error);
     }
@@ -181,17 +125,12 @@ export class AIController {
 
   ocrImage = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      if (!req.user) {
-        throw new BadRequestError('User session context missing.');
-      }
+      const userId = getAuthUserId(req);
       if (!req.file) {
         throw new BadRequestError('No image file uploaded.');
       }
-      const text = await this.service.ocrImage(req.user.userId, req.file);
-      res.status(200).json({
-        status: 'success',
-        data: { text },
-      });
+      const text = await aiStudyToolsService.ocrImage(userId, req.file);
+      res.status(200).json({ status: 'success', data: { text } });
     } catch (error) {
       next(error);
     }
@@ -199,19 +138,13 @@ export class AIController {
 
   generateStudyPlan = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      if (!req.user) {
-        throw new BadRequestError('User session context missing.');
-      }
       const { availableHours, weakSubjects, examIds } = req.body;
-      const plan = await this.service.generateStudyPlan(req.user.userId, {
+      const plan = await aiStudyToolsService.generateStudyPlan(getAuthUserId(req), {
         availableHours: availableHours ? Number(availableHours) : 4,
         weakSubjects: Array.isArray(weakSubjects) ? weakSubjects : [],
         examIds: Array.isArray(examIds) ? examIds : [],
       });
-      res.status(200).json({
-        status: 'success',
-        data: { plan },
-      });
+      res.status(200).json({ status: 'success', data: { plan } });
     } catch (error) {
       next(error);
     }
@@ -219,18 +152,13 @@ export class AIController {
 
   assignmentAssistant = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      if (!req.user) {
-        throw new BadRequestError('User session context missing.');
-      }
+      const userId = getAuthUserId(req);
       const { assignmentId } = req.body;
       if (!assignmentId) {
         throw new BadRequestError('Assignment ID is required.');
       }
-      const tasks = await this.service.assignmentAssistant(req.user.userId, assignmentId);
-      res.status(200).json({
-        status: 'success',
-        data: { tasks },
-      });
+      const tasks = await aiStudyToolsService.assignmentAssistant(userId, assignmentId);
+      res.status(200).json({ status: 'success', data: { tasks } });
     } catch (error) {
       next(error);
     }
@@ -238,15 +166,9 @@ export class AIController {
 
   generateRevisionNotes = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      if (!req.user) {
-        throw new BadRequestError('User session context missing.');
-      }
       const { content, noteId } = req.body;
-      const notes = await this.service.generateRevisionNotes(req.user.userId, { content, noteId });
-      res.status(200).json({
-        status: 'success',
-        data: { notes },
-      });
+      const notes = await aiStudyToolsService.generateRevisionNotes(getAuthUserId(req), { content, noteId });
+      res.status(200).json({ status: 'success', data: { notes } });
     } catch (error) {
       next(error);
     }
@@ -254,15 +176,9 @@ export class AIController {
 
   generateFlashcards = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      if (!req.user) {
-        throw new BadRequestError('User session context missing.');
-      }
       const { topic, content, noteId } = req.body;
-      const flashcards = await this.service.generateFlashcards(req.user.userId, { topic, content, noteId });
-      res.status(200).json({
-        status: 'success',
-        data: { flashcards },
-      });
+      const flashcards = await aiStudyToolsService.generateFlashcards(getAuthUserId(req), { topic, content, noteId });
+      res.status(200).json({ status: 'success', data: { flashcards } });
     } catch (error) {
       next(error);
     }
@@ -270,20 +186,14 @@ export class AIController {
 
   generateQuiz = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      if (!req.user) {
-        throw new BadRequestError('User session context missing.');
-      }
       const { topic, content, noteId, questionCount } = req.body;
-      const quiz = await this.service.generateQuiz(req.user.userId, {
+      const quiz = await aiStudyToolsService.generateQuiz(getAuthUserId(req), {
         topic,
         content,
         noteId,
         questionCount: questionCount ? Number(questionCount) : 5,
       });
-      res.status(200).json({
-        status: 'success',
-        data: { quiz },
-      });
+      res.status(200).json({ status: 'success', data: { quiz } });
     } catch (error) {
       next(error);
     }
@@ -291,18 +201,13 @@ export class AIController {
 
   projectAssistant = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      if (!req.user) {
-        throw new BadRequestError('User session context missing.');
-      }
+      const userId = getAuthUserId(req);
       const { projectId } = req.body;
       if (!projectId) {
         throw new BadRequestError('Project ID is required.');
       }
-      const tasks = await this.service.projectAssistant(req.user.userId, projectId);
-      res.status(200).json({
-        status: 'success',
-        data: { tasks },
-      });
+      const tasks = await aiStudyToolsService.projectAssistant(userId, projectId);
+      res.status(200).json({ status: 'success', data: { tasks } });
     } catch (error) {
       next(error);
     }

@@ -85,12 +85,12 @@ export default {
       },
       backgroundImage: {
         "glass-gradient": "linear-gradient(to bottom right, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.01))",
-        "dark-gradient": "radial-gradient(ellipse at top, #111116, #09090b)",
+        "dark-gradient": "radial-gradient(ellipse at top, #13161a, #0b0d0f)",
       },
       boxShadow: {
-        "glass": "0 8px 32px 0 rgba(0, 0, 0, 0.37)",
+        "glass": "0 8px 32px 0 rgba(0, 0, 0, 0.42)",
         "glass-border": "inset 0 0 0 1px rgba(255, 255, 255, 0.06)",
-        "soft-ring": "0 0 0 2px rgba(139, 92, 246, 0.2)",
+        "soft-ring": "0 0 0 2px rgba(21, 127, 161, 0.25)",
       },
     },
   },

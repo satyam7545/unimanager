@@ -1,3 +1,4 @@
+require('v8-compile-cache');
 const { app, BrowserWindow, ipcMain, shell, nativeTheme, globalShortcut } = require('electron');
 const path = require('path');
 const http = require('http');
@@ -82,23 +83,73 @@ function startBackend() {
     }
   });
 
+  const DEFAULT_DB_URL = 'mysql://user:password@localhost:3306/unimanager';
+  const DEFAULT_JWT_ACCESS = 'unimanager_access_super_secret_key_12345!';
+  const DEFAULT_JWT_REFRESH = 'unimanager_refresh_super_secret_key_54321!';
+
+  // Copy bundled or project .env into userData directory if missing
+  const userEnvFile = path.join(userDataDir, '.env');
+  if (!fs.existsSync(userEnvFile)) {
+    const candidateEnvs = [
+      path.join(process.resourcesPath, 'app.asar.unpacked/backend/.env'),
+      path.join(process.resourcesPath, 'backend/.env'),
+      path.join(__dirname, '../backend/.env'),
+      path.join(__dirname, '.env'),
+    ];
+    const foundEnv = candidateEnvs.find((p) => {
+      try {
+        return fs.existsSync(p);
+      } catch {
+        return false;
+      }
+    });
+
+    if (foundEnv) {
+      try {
+        fs.copyFileSync(foundEnv, userEnvFile);
+        console.log(`Copied initial environment config from ${foundEnv} to: ${userEnvFile}`);
+      } catch (e) {
+        console.warn('Failed to copy initial .env to userData:', e);
+      }
+    } else {
+      try {
+        const defaultEnv = [
+          '# UniManager Local Configuration',
+          'PORT=5000',
+          'NODE_ENV=production',
+          `DATABASE_URL="${DEFAULT_DB_URL}"`,
+          `JWT_ACCESS_SECRET="${DEFAULT_JWT_ACCESS}"`,
+          `JWT_REFRESH_SECRET="${DEFAULT_JWT_REFRESH}"`,
+          'JWT_ACCESS_EXPIRY="15m"',
+          'JWT_REFRESH_EXPIRY="7d"',
+          'CLIENT_URL="http://localhost:5173"',
+        ].join('\n');
+        fs.writeFileSync(userEnvFile, defaultEnv, 'utf8');
+        console.log(`Created default user environment file at: ${userEnvFile}`);
+      } catch (e) {
+        console.warn('Failed to write default .env to userData:', e);
+      }
+    }
+  }
+
   const envConfig = {
     PORT: String(BACKEND_PORT),
     NODE_ENV: 'production',
-    DATABASE_URL: 'mysql://user:password@localhost:3306/unimanager',
-    JWT_ACCESS_SECRET: 'unimanager_access_super_secret_key_12345!',
-    JWT_REFRESH_SECRET: 'unimanager_refresh_super_secret_key_54321!',
-    JWT_ACCESS_EXPIRY: '15m',
-    JWT_REFRESH_EXPIRY: '7d',
-    CLIENT_URL: 'http://localhost:5173',
+    DATABASE_URL: process.env.DATABASE_URL || DEFAULT_DB_URL,
+    JWT_ACCESS_SECRET: process.env.JWT_ACCESS_SECRET || DEFAULT_JWT_ACCESS,
+    JWT_REFRESH_SECRET: process.env.JWT_REFRESH_SECRET || DEFAULT_JWT_REFRESH,
+    JWT_ACCESS_EXPIRY: process.env.JWT_ACCESS_EXPIRY || '15m',
+    JWT_REFRESH_EXPIRY: process.env.JWT_REFRESH_EXPIRY || '7d',
+    CLIENT_URL: process.env.CLIENT_URL || 'http://localhost:5173',
   };
 
-  // Try reading any available .env file to override defaults
+  // Try reading any available .env file to override defaults (userData .env takes highest priority)
   const possibleEnvFiles = [
+    userEnvFile,
+    path.join(process.resourcesPath, 'app.asar.unpacked/backend/.env'),
+    path.join(process.resourcesPath, 'backend/.env'),
     path.join(__dirname, '../backend/.env'),
     path.join(__dirname, '.env'),
-    path.join(process.resourcesPath, 'backend/.env'),
-    path.join(process.resourcesPath, 'app.asar.unpacked/backend/.env'),
     path.join(path.resolve(path.dirname(backendPath), '..'), '.env'),
   ];
 
@@ -151,6 +202,7 @@ function startBackend() {
     ELECTRON_RUN_AS_NODE: '1',
     PORT: String(BACKEND_PORT),
     NODE_ENV: 'production',
+    ENV_FILE: userEnvFile,
     UPLOADS_DIR: userUploadsDir,
     NODE_PATH: backendNodeModules,
     FRONTEND_DIST: resolvedFrontendDist || '',
@@ -245,7 +297,7 @@ function createMainWindow() {
     title: 'UniManager',
     backgroundColor: '#09090b',
     icon: fs.existsSync(iconPath) ? iconPath : undefined,
-    show: false,
+    show: true,
     autoHideMenuBar: true,
     titleBarStyle: isWindows ? 'hidden' : 'default',
     titleBarOverlay: isWindows
@@ -292,9 +344,6 @@ function createMainWindow() {
 
   // Load splash loading screen immediately
   mainWindow.loadFile(path.join(__dirname, 'loading.html'));
-  mainWindow.once('ready-to-show', () => {
-    mainWindow.show();
-  });
 
   // Open external links in user's default browser, but keep internal/backend URLs inside
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
@@ -347,10 +396,13 @@ ipcMain.on('window-close', () => {
 });
 
 app.whenReady().then(() => {
-  if (!isDev) {
-    startBackend();
-  }
   createMainWindow();
+  if (!isDev) {
+    // Start backend in next tick so the window has time to render instantly without being blocked by sync FS calls
+    setTimeout(() => {
+      startBackend();
+    }, 0);
+  }
 
   // Register global shortcut to summon the app
   globalShortcut.register('CommandOrControl+Shift+U', () => {

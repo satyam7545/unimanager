@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Plus, List, Kanban, Calendar, Clock, Trash2, Edit3, Filter, Paperclip, RefreshCw, Sparkles, Check, CheckSquare, X, BookOpen } from 'lucide-react';
@@ -6,6 +6,7 @@ import { api } from '@/services/api';
 import { GlassCard } from '@/components/GlassCard';
 import { useUIStore } from '@/store/uiStore';
 import { AttachmentPill, AttachmentCard } from '@/components/AttachmentItem';
+import { toLocalDatetimeString } from '@/utils/dateUtils';
 
 export const Assignments: React.FC = () => {
   const queryClient = useQueryClient();
@@ -22,6 +23,26 @@ export const Assignments: React.FC = () => {
   const [batchDeadline, setBatchDeadline] = useState('');
   const [showBatchSubject, setShowBatchSubject] = useState(false);
   const [batchSubjectId, setBatchSubjectId] = useState('');
+  const [isHoldingDelete, setIsHoldingDelete] = useState(false);
+  const holdDeleteTimerRef = useRef<number | null>(null);
+
+  const startHoldDelete = () => {
+    if (batchDeleteMutation.isPending || holdDeleteTimerRef.current !== null) return;
+    setIsHoldingDelete(true);
+    holdDeleteTimerRef.current = window.setTimeout(() => {
+      holdDeleteTimerRef.current = null;
+      setIsHoldingDelete(false);
+      batchDeleteMutation.mutate();
+    }, 2000);
+  };
+
+  const cancelHoldDelete = () => {
+    if (holdDeleteTimerRef.current !== null) {
+      window.clearTimeout(holdDeleteTimerRef.current);
+      holdDeleteTimerRef.current = null;
+    }
+    setIsHoldingDelete(false);
+  };
   
   // Modal states
   const [showAddModal, setShowAddModal] = useState(false);
@@ -185,9 +206,9 @@ export const Assignments: React.FC = () => {
     setStatus(ass.status);
     setEstimatedHours(ass.estimatedHours !== undefined && ass.estimatedHours !== null ? Number(ass.estimatedHours) : 2);
     
-    // Format ISO string to datetime-local input string format "YYYY-MM-DDThh:mm"
+    // Format to local datetime-local input string format "YYYY-MM-DDThh:mm"
     const dateObj = new Date(ass.deadline);
-    const formattedDate = dateObj.toISOString().slice(0, 16);
+    const formattedDate = toLocalDatetimeString(dateObj);
     setDeadline(formattedDate);
     
     setShowAddModal(true);
@@ -236,7 +257,8 @@ export const Assignments: React.FC = () => {
       let list: any[] = [];
       if (typeof raw === 'string') {
         try {
-          list = JSON.parse(raw);
+          const cleaned = raw.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '');
+          list = JSON.parse(cleaned);
         } catch {
           list = raw.split('\n').filter(Boolean).map((line: string) => ({ title: line.replace(/^[-*0-9.]+\s*/, ''), priority: 'MEDIUM' }));
         }
@@ -397,17 +419,17 @@ export const Assignments: React.FC = () => {
       {/* Header bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl md:text-3xl font-extrabold tracking-tight text-white">Assignments Tracker</h2>
-          <p className="text-sm text-zinc-400 mt-1">Track homework milestones, course summaries, and deadlines.</p>
+          <h2 className="text-2xl md:text-3xl font-extrabold tracking-tight text-foreground">Assignments Tracker</h2>
+          <p className="text-sm text-muted-foreground mt-1">Track homework milestones, course summaries, and deadlines.</p>
         </div>
 
         <div className="flex items-center gap-3 shrink-0">
           {/* List/Board switcher buttons */}
-          <div className="flex border border-white/5 bg-white/[0.02] p-0.5 rounded-lg">
+          <div className="flex border border-border bg-secondary/50 p-1 rounded-xl shadow-xs">
             <button
               onClick={() => setViewMode('list')}
-              className={`p-1.5 rounded-md transition-all ${
-                viewMode === 'list' ? 'bg-primary/20 text-white shadow-inner' : 'text-zinc-500 hover:text-white'
+              className={`p-1.5 rounded-lg transition-all ${
+                viewMode === 'list' ? 'bg-primary text-primary-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'
               }`}
               title="List View"
             >
@@ -415,8 +437,8 @@ export const Assignments: React.FC = () => {
             </button>
             <button
               onClick={() => setViewMode('board')}
-              className={`p-1.5 rounded-md transition-all ${
-                viewMode === 'board' ? 'bg-primary/20 text-white shadow-inner' : 'text-zinc-500 hover:text-white'
+              className={`p-1.5 rounded-lg transition-all ${
+                viewMode === 'board' ? 'bg-primary text-primary-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'
               }`}
               title="Kanban Board View"
             >
@@ -429,7 +451,7 @@ export const Assignments: React.FC = () => {
               resetForm();
               setShowAddModal(true);
             }}
-            className="flex items-center gap-1.5 h-10 px-4 rounded-lg bg-primary hover:bg-primary/90 text-white font-semibold text-sm transition-all duration-200 active:scale-[0.98]"
+            className="flex items-center gap-1.5 h-10 px-4 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground font-semibold text-sm transition-all duration-200 active:scale-[0.98] shadow-sm shadow-primary/20"
           >
             <Plus className="w-4 h-4" />
             <span>Add Assignment</span>
@@ -438,8 +460,8 @@ export const Assignments: React.FC = () => {
       </div>
 
       {/* Filter toolbar */}
-      <div className="flex flex-wrap items-center gap-3 p-3 rounded-xl border border-white/5 bg-white/[0.01] backdrop-blur-md">
-        <div className="flex items-center gap-1.5 text-zinc-400 text-xs font-semibold mr-2 shrink-0">
+      <div className="flex flex-wrap items-center gap-3 p-3 rounded-xl border border-border bg-card/70 backdrop-blur-md shadow-xs">
+        <div className="flex items-center gap-1.5 text-muted-foreground text-xs font-semibold mr-2 shrink-0">
           <Filter className="w-3.5 h-3.5" />
           <span>Filters:</span>
         </div>
@@ -448,7 +470,7 @@ export const Assignments: React.FC = () => {
         <select
           value={subjectFilter}
           onChange={(e) => setSubjectFilter(e.target.value)}
-          className="bg-zinc-900 border border-white/10 rounded px-2.5 py-1.5 text-xs text-zinc-300 focus:outline-none cursor-pointer"
+          className="bg-secondary/70 border border-border rounded-lg px-2.5 py-1.5 text-xs text-foreground focus:outline-none cursor-pointer"
         >
           <option value="">All Subjects</option>
           {subjects?.map((sub: any) => (
@@ -462,7 +484,7 @@ export const Assignments: React.FC = () => {
         <select
           value={priorityFilter}
           onChange={(e) => setPriorityFilter(e.target.value)}
-          className="bg-zinc-900 border border-white/10 rounded px-2.5 py-1.5 text-xs text-zinc-300 focus:outline-none cursor-pointer"
+          className="bg-secondary/70 border border-border rounded-lg px-2.5 py-1.5 text-xs text-foreground focus:outline-none cursor-pointer"
         >
           <option value="">All Priorities</option>
           <option value="LOW">Low</option>
@@ -475,7 +497,7 @@ export const Assignments: React.FC = () => {
         <select
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
-          className="bg-zinc-900 border border-white/10 rounded px-2.5 py-1.5 text-xs text-zinc-300 focus:outline-none cursor-pointer"
+          className="bg-secondary/70 border border-border rounded-lg px-2.5 py-1.5 text-xs text-foreground focus:outline-none cursor-pointer"
         >
           <option value="">All Statuses</option>
           <option value="PENDING">Pending</option>
@@ -489,12 +511,12 @@ export const Assignments: React.FC = () => {
           onClick={() => setOnlyWithAttachments(!onlyWithAttachments)}
           className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-all ${
             onlyWithAttachments
-              ? 'bg-rose-500/20 border-rose-500/40 text-rose-300 shadow-sm shadow-rose-950/30'
-              : 'border-white/10 bg-zinc-900/60 text-zinc-400 hover:text-white'
+              ? 'bg-rose-500/20 border-rose-500/40 text-rose-500 shadow-2xs'
+              : 'border-border bg-secondary/50 text-muted-foreground hover:text-foreground'
           }`}
           title="Filter assignments with attached PDF briefs or documents"
         >
-          <Paperclip className="w-3.5 h-3.5 text-rose-400" />
+          <Paperclip className="w-3.5 h-3.5 text-rose-500" />
           <span>With Attachments / PDFs</span>
         </button>
 
@@ -504,8 +526,8 @@ export const Assignments: React.FC = () => {
           onClick={handleSelectAll}
           className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-all ml-auto ${
             selectedIds.length > 0
-              ? 'bg-primary/20 border-primary/40 text-primary-200'
-              : 'border-white/10 bg-zinc-900/60 text-zinc-400 hover:text-white'
+              ? 'bg-primary/20 border-primary/40 text-primary'
+              : 'border-border bg-secondary/50 text-muted-foreground hover:text-foreground'
           }`}
         >
           <CheckSquare className={`w-3.5 h-3.5 ${isAllSelected ? 'text-primary' : ''}`} />
@@ -530,10 +552,10 @@ export const Assignments: React.FC = () => {
           {filteredAssignments.map((ass: any) => (
             <div
               key={ass.id}
-              className={`p-4 border backdrop-blur-md rounded-xl transition-all flex flex-col md:flex-row md:items-center justify-between gap-4 group ${
+              className={`p-4 border backdrop-blur-md rounded-xl transition-all flex flex-col md:flex-row md:items-center justify-between gap-4 group shadow-xs ${
                 selectedIds.includes(ass.id)
-                  ? 'border-primary/50 bg-primary/[0.05] ring-1 ring-primary/30'
-                  : 'border-white/5 bg-zinc-950/20 hover:bg-zinc-900/30'
+                  ? 'border-primary/50 bg-primary/10 ring-1 ring-primary/30'
+                  : 'border-border bg-card/60 hover:bg-card/90'
               }`}
             >
               <div className="flex items-start gap-3 min-w-0 flex-1">
@@ -542,7 +564,7 @@ export const Assignments: React.FC = () => {
                   type="checkbox"
                   checked={selectedIds.includes(ass.id)}
                   onChange={(e) => toggleSelectAssignment(ass.id, e as any)}
-                  className="mt-1 rounded border-white/20 bg-white/5 text-primary focus:ring-primary focus:ring-offset-zinc-950 w-4 h-4 cursor-pointer accent-primary shrink-0"
+                  className="mt-1 rounded border-border bg-secondary text-primary focus:ring-primary w-4 h-4 cursor-pointer accent-primary shrink-0"
                   title="Select for batch actions"
                 />
 
@@ -552,8 +574,8 @@ export const Assignments: React.FC = () => {
                   onClick={() => handleUpdateStatus(ass.id, ass.status === 'COMPLETED' ? 'PENDING' : 'COMPLETED')}
                   className={`mt-0.5 w-5 h-5 rounded border flex items-center justify-center transition-all shrink-0 ${
                     ass.status === 'COMPLETED'
-                      ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-400'
-                      : 'border-white/10 hover:border-white/30 text-transparent hover:text-white/30'
+                      ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-500'
+                      : 'border-border hover:border-foreground/30 text-transparent hover:text-foreground/30'
                   }`}
                   title={ass.status === 'COMPLETED' ? 'Mark Incomplete' : 'Mark Completed'}
                 >
@@ -562,7 +584,7 @@ export const Assignments: React.FC = () => {
 
                 <div className="min-w-0 flex-1">
                   <span className={`text-sm font-bold block truncate ${
-                    ass.status === 'COMPLETED' ? 'text-zinc-500 line-through' : 'text-zinc-200 group-hover:text-white'
+                    ass.status === 'COMPLETED' ? 'text-muted-foreground line-through' : 'text-foreground group-hover:text-primary transition-colors'
                   }`}>
                     {ass.title}
                   </span>
@@ -580,11 +602,11 @@ export const Assignments: React.FC = () => {
                     <span className={`text-[9px] px-1.5 py-0.5 rounded font-bold border ${getPriorityColor(ass.priority)}`}>
                       {ass.priority}
                     </span>
-                    <span className="text-[9px] px-1.5 py-0.5 rounded font-bold border border-white/10 bg-white/5 text-zinc-300 flex items-center gap-1">
-                      <Clock className="w-3 h-3 text-zinc-400" />
+                    <span className="text-[9px] px-1.5 py-0.5 rounded font-bold border border-border bg-secondary/50 text-muted-foreground flex items-center gap-1">
+                      <Clock className="w-3 h-3 text-muted-foreground" />
                       <span>{ass.estimatedHours || 2}h est</span>
                     </span>
-                    <span className="text-xs text-zinc-500 flex items-center gap-1 ml-2">
+                    <span className="text-xs text-muted-foreground flex items-center gap-1 ml-2">
                       <Calendar className="w-3.5 h-3.5" />
                       <span>Due {new Date(ass.deadline).toLocaleDateString()}</span>
                     </span>
@@ -605,7 +627,7 @@ export const Assignments: React.FC = () => {
                     e.stopPropagation();
                     handleBreakdown(ass);
                   }}
-                  className="px-2.5 py-1.5 border border-primary/30 hover:border-primary/60 bg-primary/10 hover:bg-primary/20 text-primary rounded-lg transition-colors flex items-center gap-1.5 text-xs font-semibold"
+                  className="px-2.5 py-1.5 border border-primary/30 hover:border-primary/60 bg-primary/10 hover:bg-primary/20 text-primary rounded-lg transition-colors flex items-center gap-1.5 text-xs font-semibold shadow-2xs"
                   title="AI Subtask Breakdown"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
@@ -613,19 +635,21 @@ export const Assignments: React.FC = () => {
                 </button>
                 <button
                   onClick={() => handleOpenEdit(ass)}
-                  className="p-2 border border-white/5 hover:border-white/10 bg-white/[0.01] hover:bg-white/5 text-zinc-500 hover:text-white rounded-lg transition-colors"
+                  aria-label={`Edit ${ass.title}`}
+                  className="p-2 border border-border hover:border-border/80 bg-secondary/50 hover:bg-secondary text-muted-foreground hover:text-foreground rounded-lg transition-colors"
                   title="Edit"
                 >
-                  <Edit3 className="w-4 h-4" />
+                  <Edit3 className="w-4 h-4" aria-hidden="true" />
                 </button>
                 <button
                   onClick={() => {
-                    if (window.confirm('Delete assignment?')) deleteMutation.mutate(ass.id);
+                    if (window.confirm(`Delete "${ass.title}"? This cannot be undone.`)) deleteMutation.mutate(ass.id);
                   }}
-                  className="p-2 border border-white/5 hover:border-red-500/20 bg-white/[0.01] hover:bg-red-500/10 text-zinc-500 hover:text-red-400 rounded-lg transition-colors"
+                  aria-label={`Delete ${ass.title}`}
+                  className="p-2 border border-border hover:border-rose-500/30 bg-secondary/50 hover:bg-rose-500/10 text-muted-foreground hover:text-rose-500 rounded-lg transition-colors"
                   title="Delete"
                 >
-                  <Trash2 className="w-4 h-4" />
+                  <Trash2 className="w-4 h-4" aria-hidden="true" />
                 </button>
               </div>
             </div>
@@ -637,16 +661,16 @@ export const Assignments: React.FC = () => {
           {(['PENDING', 'IN_PROGRESS', 'COMPLETED'] as const).map((columnStatus) => {
             const list = filteredAssignments.filter((ass: any) => ass.status === columnStatus);
             const columnName = columnStatus === 'PENDING' ? 'Pending' : columnStatus === 'IN_PROGRESS' ? 'In Progress' : 'Completed';
-            const columnColor = columnStatus === 'PENDING' ? 'bg-zinc-500' : columnStatus === 'IN_PROGRESS' ? 'bg-blue-500' : 'bg-emerald-500';
+            const columnColor = columnStatus === 'PENDING' ? 'bg-amber-500' : columnStatus === 'IN_PROGRESS' ? 'bg-primary' : 'bg-emerald-500';
 
             return (
               <div key={columnStatus} className="flex flex-col space-y-3">
-                <div className="flex items-center justify-between pb-2 border-b border-white/5">
+                <div className="flex items-center justify-between pb-2 border-b border-border">
                   <div className="flex items-center gap-2">
                     <span className={`w-2 h-2 rounded-full ${columnColor}`} />
-                    <h3 className="font-bold text-sm text-zinc-200">{columnName}</h3>
+                    <h3 className="font-bold text-sm text-foreground">{columnName}</h3>
                   </div>
-                  <span className="text-xs bg-white/5 text-zinc-400 px-2 py-0.5 rounded-full font-medium">
+                  <span className="text-xs bg-secondary text-muted-foreground px-2 py-0.5 rounded-full font-medium border border-border">
                     {list.length}
                   </span>
                 </div>
@@ -658,8 +682,8 @@ export const Assignments: React.FC = () => {
                       hoverEffect={true}
                       className={`!p-4 cursor-pointer group transition-all ${
                         selectedIds.includes(ass.id)
-                          ? 'border-primary/50 bg-primary/[0.05] ring-1 ring-primary/30'
-                          : 'border-white/5'
+                          ? 'border-primary/50 bg-primary/10 ring-1 ring-primary/30'
+                          : 'border-border'
                       }`}
                       onClick={() => handleOpenEdit(ass)}
                     >
@@ -670,11 +694,11 @@ export const Assignments: React.FC = () => {
                             checked={selectedIds.includes(ass.id)}
                             onClick={(e) => e.stopPropagation()}
                             onChange={(e) => toggleSelectAssignment(ass.id, e as any)}
-                            className="rounded border-white/20 bg-white/5 text-primary focus:ring-primary focus:ring-offset-zinc-950 w-3.5 h-3.5 cursor-pointer accent-primary shrink-0"
+                            className="rounded border-border bg-secondary text-primary focus:ring-primary w-3.5 h-3.5 cursor-pointer accent-primary shrink-0"
                             title="Select for batch action"
                           />
                           <span className={`text-sm font-bold truncate block ${
-                            ass.status === 'COMPLETED' ? 'text-zinc-500 line-through' : 'text-zinc-200'
+                            ass.status === 'COMPLETED' ? 'text-muted-foreground line-through' : 'text-foreground'
                           }`}>
                             {ass.title}
                           </span>
@@ -695,8 +719,8 @@ export const Assignments: React.FC = () => {
                         <span className={`text-[9px] px-1.5 py-0.5 rounded font-bold border ${getPriorityColor(ass.priority)}`}>
                           {ass.priority}
                         </span>
-                        <span className="text-[9px] px-1.5 py-0.5 rounded font-bold border border-white/10 bg-white/5 text-zinc-400 flex items-center gap-1">
-                          <Clock className="w-2.5 h-2.5 text-zinc-500" />
+                        <span className="text-[9px] px-1.5 py-0.5 rounded font-bold border border-border bg-secondary/50 text-muted-foreground flex items-center gap-1">
+                          <Clock className="w-2.5 h-2.5 text-muted-foreground" />
                           <span>{ass.estimatedHours || 2}h</span>
                         </span>
                       </div>
@@ -709,7 +733,7 @@ export const Assignments: React.FC = () => {
                         </div>
                       )}
 
-                      <div className="flex items-center justify-between border-t border-white/5 pt-3 mt-4 text-[10px] text-zinc-500">
+                      <div className="flex items-center justify-between border-t border-border pt-3 mt-4 text-[10px] text-muted-foreground">
                         <span className="flex items-center gap-1">
                           <Calendar className="w-3.5 h-3.5" />
                           <span>{new Date(ass.deadline).toLocaleDateString()}</span>
@@ -721,7 +745,7 @@ export const Assignments: React.FC = () => {
                               e.stopPropagation();
                               handleBreakdown(ass);
                             }}
-                            className="p-1 text-zinc-400 hover:text-primary rounded transition-colors"
+                            className="p-1 text-muted-foreground hover:text-primary rounded transition-colors"
                             title="AI Subtask Breakdown"
                           >
                             <Sparkles className="w-3.5 h-3.5 text-primary" />
@@ -731,7 +755,7 @@ export const Assignments: React.FC = () => {
                               e.stopPropagation();
                               if (window.confirm('Delete assignment?')) deleteMutation.mutate(ass.id);
                             }}
-                            className="p-1 text-zinc-600 hover:text-red-400 rounded transition-colors"
+                            className="p-1 text-muted-foreground hover:text-rose-500 rounded transition-colors"
                             title="Delete"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -749,42 +773,42 @@ export const Assignments: React.FC = () => {
 
       {/* Add / Edit Modal Overlay */}
       {showAddModal && (
-        <div className="fixed inset-0 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm z-50 animate-fade-in-up">
-          <div className="w-full max-w-md glass-panel rounded-xl p-6 relative">
-            <h3 className="text-lg font-bold text-white mb-4">
+        <div className="fixed inset-0 flex items-center justify-center p-4 bg-background/80 backdrop-blur-md z-50 animate-fade-in-up">
+          <div className="w-full max-w-md glass-panel rounded-2xl p-6 relative shadow-2xl border border-border">
+            <h3 className="text-lg font-bold text-foreground mb-4">
               {editingAssignment ? 'Edit Assignment' : 'Add Assignment'}
             </h3>
 
             <form onSubmit={handleSubmit} className="space-y-4">
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">Assignment Title</label>
+                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Assignment Title</label>
                 <input
                   type="text"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="e.g., DBMS Assignment 2"
-                  className="w-full h-10 px-3 rounded-lg text-sm text-white glass-input"
+                  className="w-full h-10 px-3 rounded-lg text-sm text-foreground glass-input"
                   required
                 />
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">Description</label>
+                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Description</label>
                 <textarea
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder="Write instructions/notes..."
-                  className="w-full h-20 p-3 rounded-lg text-sm text-white glass-input resize-none"
+                  className="w-full h-20 p-3 rounded-lg text-sm text-foreground glass-input resize-none"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">Subject</label>
+                  <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Subject</label>
                   <select
                     value={subjectId}
                     onChange={(e) => handleSubjectChange(e.target.value)}
-                    className="w-full h-10 px-3 bg-zinc-900 border border-white/10 rounded-lg text-sm text-white focus:outline-none"
+                    className="w-full h-10 px-3 bg-secondary/80 border border-border rounded-lg text-sm text-foreground focus:outline-none"
                   >
                     <option value="">None</option>
                     {subjects?.map((sub: any) => (
@@ -796,11 +820,11 @@ export const Assignments: React.FC = () => {
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">Semester</label>
+                  <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Semester</label>
                   <select
                     value={semester}
                     onChange={(e) => setSemester(e.target.value)}
-                    className="w-full h-10 px-3 bg-zinc-900 border border-white/10 rounded-lg text-sm text-white focus:outline-none"
+                    className="w-full h-10 px-3 bg-secondary/80 border border-border rounded-lg text-sm text-foreground focus:outline-none"
                   >
                     <option value="">None / Not Applicable</option>
                     {[1, 2, 3, 4, 5, 6, 7, 8].map((s) => (
@@ -814,11 +838,11 @@ export const Assignments: React.FC = () => {
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">Priority</label>
+                  <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Priority</label>
                   <select
                     value={priority}
                     onChange={(e: any) => setPriority(e.target.value)}
-                    className="w-full h-10 px-3 bg-zinc-900 border border-white/10 rounded-lg text-sm text-white focus:outline-none"
+                    className="w-full h-10 px-3 bg-secondary/80 border border-border rounded-lg text-sm text-foreground focus:outline-none"
                   >
                     <option value="LOW">Low</option>
                     <option value="MEDIUM">Medium</option>
@@ -828,11 +852,11 @@ export const Assignments: React.FC = () => {
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">Status</label>
+                  <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Status</label>
                   <select
                     value={status}
                     onChange={(e: any) => setStatus(e.target.value)}
-                    className="w-full h-10 px-3 bg-zinc-900 border border-white/10 rounded-lg text-sm text-white focus:outline-none"
+                    className="w-full h-10 px-3 bg-secondary/80 border border-border rounded-lg text-sm text-foreground focus:outline-none"
                   >
                     <option value="PENDING">Pending</option>
                     <option value="IN_PROGRESS">In Progress</option>
@@ -841,18 +865,18 @@ export const Assignments: React.FC = () => {
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">Deadline</label>
+                  <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Deadline</label>
                   <input
                     type="datetime-local"
                     value={deadline}
                     onChange={(e) => setDeadline(e.target.value)}
-                    className="w-full h-10 px-2.5 bg-zinc-900 border border-white/10 rounded-lg text-xs text-white focus:outline-none"
+                    className="w-full h-10 px-2.5 bg-secondary/80 border border-border rounded-lg text-xs text-foreground focus:outline-none"
                     required
                   />
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">Est. Hours</label>
+                  <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Est. Hours</label>
                   <input
                     type="number"
                     step="0.5"
@@ -860,7 +884,7 @@ export const Assignments: React.FC = () => {
                     max="100"
                     value={estimatedHours}
                     onChange={(e) => setEstimatedHours(parseFloat(e.target.value) || 1)}
-                    className="w-full h-10 px-3 bg-zinc-900 border border-white/10 rounded-lg text-sm text-white focus:outline-none"
+                    className="w-full h-10 px-3 bg-secondary/80 border border-border rounded-lg text-sm text-foreground focus:outline-none"
                   />
                 </div>
               </div>
@@ -878,10 +902,10 @@ export const Assignments: React.FC = () => {
 
               {/* Attachments Section inside Modal */}
               {editingAssignment && (
-                <div className="space-y-2 border-t border-white/5 pt-4 mt-2">
+                <div className="space-y-2 border-t border-border pt-4 mt-2">
                   <div className="flex items-center justify-between">
-                    <label className="text-xs font-semibold text-zinc-400 uppercase tracking-wider flex items-center gap-1.5">
-                      <Paperclip className="w-3.5 h-3.5 text-zinc-500" />
+                    <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
+                      <Paperclip className="w-3.5 h-3.5 text-muted-foreground" />
                       <span>Files & Attachments ({(editingAssignment.attachments || []).length})</span>
                     </label>
 
@@ -897,8 +921,8 @@ export const Assignments: React.FC = () => {
                   </div>
 
                   {(!editingAssignment.attachments || editingAssignment.attachments.length === 0) ? (
-                    <div className="p-4 rounded-xl border border-dashed border-white/10 bg-zinc-900/30 text-center">
-                      <p className="text-xs text-zinc-500">No documents uploaded yet. Upload assignment PDFs, briefs, or instructions.</p>
+                    <div className="p-4 rounded-xl border border-dashed border-border bg-secondary/30 text-center">
+                      <p className="text-xs text-muted-foreground">No documents uploaded yet. Upload assignment PDFs, briefs, or instructions.</p>
                     </div>
                   ) : (
                     <div className="grid grid-cols-1 gap-2 max-h-52 overflow-y-auto pr-1">
@@ -919,13 +943,13 @@ export const Assignments: React.FC = () => {
                 <button
                   type="button"
                   onClick={resetForm}
-                  className="flex-1 h-10 rounded-lg border border-white/5 bg-white/[0.02] hover:bg-white/[0.05] text-zinc-400 hover:text-white text-xs font-semibold transition-all"
+                  className="flex-1 h-10 rounded-lg border border-border bg-secondary/50 hover:bg-secondary text-muted-foreground hover:text-foreground text-xs font-semibold transition-all"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 h-10 rounded-lg bg-primary hover:bg-primary/90 text-white text-xs font-semibold transition-all"
+                  className="flex-1 h-10 rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-semibold transition-all shadow-xs"
                 >
                   {editingAssignment ? 'Save Changes' : 'Create'}
                 </button>
@@ -1150,7 +1174,7 @@ export const Assignments: React.FC = () => {
                   const d = new Date();
                   d.setDate(d.getDate() + 3);
                   d.setHours(23, 59, 0, 0);
-                  setBatchDeadline(d.toISOString().slice(0, 16));
+                  setBatchDeadline(toLocalDatetimeString(d));
                   setShowBatchReschedule(true);
                 }}
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-500/30 text-xs font-semibold transition-all"
@@ -1170,16 +1194,29 @@ export const Assignments: React.FC = () => {
 
               <button
                 type="button"
-                onClick={() => {
-                  if (window.confirm(`Delete ${selectedIds.length} assignments? This cannot be undone.`)) {
-                    batchDeleteMutation.mutate();
+                data-holding={isHoldingDelete ? 'true' : 'false'}
+                onPointerDown={startHoldDelete}
+                onPointerUp={cancelHoldDelete}
+                onPointerLeave={cancelHoldDelete}
+                onPointerCancel={cancelHoldDelete}
+                onKeyDown={(e) => {
+                  if (e.key === ' ' || e.key === 'Enter') {
+                    e.preventDefault();
+                    startHoldDelete();
                   }
                 }}
+                onKeyUp={cancelHoldDelete}
+                onBlur={cancelHoldDelete}
                 disabled={batchDeleteMutation.isPending}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30 text-xs font-semibold transition-all disabled:opacity-50 ml-auto"
+                className="relative overflow-hidden flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30 text-xs font-semibold transition-colors disabled:opacity-50 ml-auto select-none"
+                title={`Hold for 2s to delete ${selectedIds.length} assignments`}
               >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>Delete</span>
+                <span
+                  aria-hidden="true"
+                  className="hold-confirm-fill absolute inset-0 bg-rose-500/45 pointer-events-none"
+                />
+                <Trash2 className="w-3.5 h-3.5 relative z-10" />
+                <span className="relative z-10">{isHoldingDelete ? 'Keep holding…' : 'Hold to Delete'}</span>
               </button>
 
               <button

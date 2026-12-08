@@ -21,7 +21,7 @@ export const GlassCard: React.FC<GlassCardProps> = ({
   children,
   className,
   hoverEffect = true,
-  glowColor = 'rgba(139, 92, 246, 0.04)',
+  glowColor = 'rgba(21, 127, 161, 0.12)',
   padding = 'md',
   ...props
 }) => {
@@ -39,7 +39,15 @@ export const GlassCard: React.FC<GlassCardProps> = ({
         hoverEffect
           ? {
               y: -2,
-              boxShadow: `0 20px 40px -15px rgba(0, 0, 0, 0.5), 0 0 16px 0 ${glowColor}`,
+              transition: { duration: 0.16, ease: [0.23, 1, 0.32, 1] },
+            }
+          : undefined
+      }
+      whileTap={
+        props.onClick
+          ? {
+              scale: 0.985,
+              transition: { duration: 0.12, ease: [0.23, 1, 0.32, 1] },
             }
           : undefined
       }

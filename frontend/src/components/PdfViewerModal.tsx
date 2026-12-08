@@ -17,27 +17,11 @@ import {
   Eye
 } from 'lucide-react';
 import { usePdfViewerStore } from '@/store/pdfViewerStore';
-
-const formatFileSize = (bytes?: number): string => {
-  if (!bytes || bytes <= 0) return '';
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-};
-
-const isPdf = (filename: string = '', fileType: string = ''): boolean => {
-  return (
-    filename.toLowerCase().endsWith('.pdf') ||
-    fileType.toLowerCase().includes('pdf')
-  );
-};
-
-const isImage = (filename: string = '', fileType: string = ''): boolean => {
-  return (
-    /\.(png|jpe?g|webp|gif|svg)$/i.test(filename) ||
-    fileType.toLowerCase().startsWith('image/')
-  );
-};
+import {
+  formatFileSize,
+  isImageFile as isImage,
+  isPdfFile as isPdf,
+} from '@/utils/attachments';
 
 export const PdfViewerModal: React.FC = () => {
   const { isOpen, fileUrl, fileName, fileSize, fileType, closePdf } = usePdfViewerStore();
@@ -220,7 +204,7 @@ export const PdfViewerModal: React.FC = () => {
               {/* Download copy button */}
               <button
                 onClick={handleDownload}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-zinc-300 hover:text-white text-xs font-semibold border border-white/5 transition-all"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-zinc-300 hover:text-white text-xs font-semibold border border-white/5 transition-[background-color,color,transform] duration-150 active:scale-[0.97]"
                 title="Download a local copy"
               >
                 <Download className="w-3.5 h-3.5 text-zinc-400" />
@@ -230,7 +214,7 @@ export const PdfViewerModal: React.FC = () => {
               {/* Open in external browser / OS window */}
               <button
                 onClick={handleOpenExternal}
-                className="p-2 text-zinc-400 hover:text-white rounded-lg hover:bg-white/5 border border-transparent hover:border-white/5 transition-all"
+                className="p-2 text-zinc-400 hover:text-white rounded-lg hover:bg-white/5 border border-transparent hover:border-white/5 transition-colors duration-150 active:scale-[0.97]"
                 title="Open in new window / external browser"
               >
                 <ExternalLink className="w-4 h-4" />
@@ -239,7 +223,7 @@ export const PdfViewerModal: React.FC = () => {
               {/* Fullscreen Toggle */}
               <button
                 onClick={() => setIsFullscreen(!isFullscreen)}
-                className="p-2 text-zinc-400 hover:text-white rounded-lg hover:bg-white/5 border border-transparent hover:border-white/5 transition-all"
+                className="p-2 text-zinc-400 hover:text-white rounded-lg hover:bg-white/5 border border-transparent hover:border-white/5 transition-colors duration-150 active:scale-[0.97]"
                 title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
               >
                 {isFullscreen ? (
@@ -252,7 +236,7 @@ export const PdfViewerModal: React.FC = () => {
               {/* Close Button */}
               <button
                 onClick={closePdf}
-                className="p-2 text-zinc-400 hover:text-rose-400 rounded-lg hover:bg-rose-500/10 border border-transparent hover:border-rose-500/20 transition-all ml-1"
+                className="p-2 text-zinc-400 hover:text-rose-400 rounded-lg hover:bg-rose-500/10 border border-transparent hover:border-rose-500/20 transition-colors duration-150 active:scale-[0.97] ml-1"
                 title="Close (Esc)"
               >
                 <X className="w-5 h-5" />

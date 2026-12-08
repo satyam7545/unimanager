@@ -15,6 +15,7 @@ export const createEventSchema = z.object({
       .optional()
       .default('#3B82F6'),
     isAllDay: z.boolean().optional().default(false),
+    eventType: z.string().optional().default('EVENT'),
     subjectId: z.string().nullable().optional(),
   }),
 });
@@ -37,6 +38,7 @@ export const updateEventSchema = z.object({
       .regex(/^#([A-Fa-f0-9]{6}|[A-Fa-f0-9]{3})$/, 'Must be a valid hex color string')
       .optional(),
     isAllDay: z.boolean().optional(),
+    eventType: z.string().optional(),
     subjectId: z.string().nullable().optional(),
   }),
 });

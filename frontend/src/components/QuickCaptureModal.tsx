@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { api } from '@/services/api';
 import { useUIStore } from '@/store/uiStore';
+import { toLocalDateKey, toLocalDatetimeString } from '@/utils/dateUtils';
 
 type CaptureTab = 'note' | 'task' | 'assignment';
 
@@ -36,7 +37,7 @@ export const QuickCaptureModal: React.FC = () => {
   const [taskTitle, setTaskTitle] = useState('');
   const [taskSlot, setTaskSlot] = useState<'MORNING' | 'AFTERNOON' | 'NIGHT'>('AFTERNOON');
   const [taskPriority, setTaskPriority] = useState<'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT'>('MEDIUM');
-  const [taskDate, setTaskDate] = useState<string>(() => new Date().toISOString().slice(0, 10));
+  const [taskDate, setTaskDate] = useState<string>(() => toLocalDateKey(new Date()));
 
   // Assignment fields
   const [assignmentTitle, setAssignmentTitle] = useState('');
@@ -44,7 +45,7 @@ export const QuickCaptureModal: React.FC = () => {
     const d = new Date();
     d.setDate(d.getDate() + 3);
     d.setHours(23, 59, 0, 0);
-    return d.toISOString().slice(0, 16);
+    return toLocalDatetimeString(d);
   });
   const [assignmentPriority, setAssignmentPriority] = useState<'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT'>('MEDIUM');
   const [assignmentDescription, setAssignmentDescription] = useState('');

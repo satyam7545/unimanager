@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, Plus, Calendar as CalendarIcon, Clock, Trash
 import { api } from '@/services/api';
 import { GlassCard } from '@/components/GlassCard';
 import { useUIStore } from '@/store/uiStore';
+import { toLocalDateKey, toLocalDatetimeString } from '@/utils/dateUtils';
 
 export const Calendar: React.FC = () => {
   const queryClient = useQueryClient();
@@ -57,7 +58,7 @@ export const Calendar: React.FC = () => {
     if (!eventsData) return {};
     const groups: Record<string, any[]> = {};
     eventsData.forEach((ev: any) => {
-      const dateKey = new Date(ev.start).toISOString().slice(0, 10);
+      const dateKey = toLocalDateKey(ev.start);
       if (!groups[dateKey]) {
         groups[dateKey] = [];
       }
@@ -140,10 +141,10 @@ export const Calendar: React.FC = () => {
     // Default time slot start 10:00 AM, end 11:00 AM on selected date
     const targetDate = new Date(dateStr);
     targetDate.setHours(10, 0, 0, 0);
-    const startStr = targetDate.toISOString().slice(0, 16);
+    const startStr = toLocalDatetimeString(targetDate);
     
     targetDate.setHours(11, 0, 0, 0);
-    const endStr = targetDate.toISOString().slice(0, 16);
+    const endStr = toLocalDatetimeString(targetDate);
 
     setStartAt(startStr);
     setEndAt(endStr);
@@ -271,9 +272,9 @@ export const Calendar: React.FC = () => {
               resetForm();
               // default to active day, start time now
               const now = new Date();
-              setStartAt(now.toISOString().slice(0, 16));
+              setStartAt(toLocalDatetimeString(now));
               now.setHours(now.getHours() + 1);
-              setEndAt(now.toISOString().slice(0, 16));
+              setEndAt(toLocalDatetimeString(now));
               setShowModal(true);
             }}
             className="flex items-center gap-1.5 h-10 px-4 rounded-lg bg-primary hover:bg-primary/90 text-white font-semibold text-sm transition-all duration-200 active:scale-[0.98]"
@@ -299,7 +300,7 @@ export const Calendar: React.FC = () => {
           {/* Matrix Cells */}
           <div className="grid grid-cols-7 grid-rows-6 divide-x divide-y divide-white/5 border-l border-t border-transparent h-[60vh]">
             {daysMatrix.map(({ date, isCurrentMonth }, idx) => {
-              const dateQueryKey = date.toISOString().slice(0, 10);
+              const dateQueryKey = toLocalDateKey(date);
               
               // Fetch pre-grouped events for O(1) rendering lookup
               const cellEvents = eventsByDate[dateQueryKey] || [];
@@ -307,7 +308,7 @@ export const Calendar: React.FC = () => {
               return (
                 <div
                   key={idx}
-                  onClick={() => handleDateClick(date.toISOString())}
+                  onClick={() => handleDateClick(toLocalDatetimeString(date))}
                   className={`p-1.5 flex flex-col justify-between overflow-hidden cursor-pointer hover:bg-white/[0.01] transition-colors relative min-h-[5.5rem] ${
                     isCurrentMonth ? 'bg-transparent' : 'bg-black/20 text-zinc-600'
                   }`}
@@ -348,7 +349,7 @@ export const Calendar: React.FC = () => {
             const startOfWeek = new Date(currentDate);
             // shift date to Sunday of the active week
             startOfWeek.setDate(startOfWeek.getDate() - startOfWeek.getDay() + i);
-            const dateStr = startOfWeek.toISOString().slice(0, 10);
+            const dateStr = toLocalDateKey(startOfWeek);
             
             const cellEvents = eventsByDate[dateStr] || [];
 
@@ -360,7 +361,7 @@ export const Calendar: React.FC = () => {
                 </div>
 
                 <div 
-                  onClick={() => handleDateClick(startOfWeek.toISOString())}
+                  onClick={() => handleDateClick(toLocalDatetimeString(startOfWeek))}
                   className="flex-1 overflow-y-auto space-y-2 border border-dashed border-white/5 rounded-xl p-2 cursor-pointer bg-white/[0.005] hover:bg-white/[0.01] transition-colors"
                 >
                   {cellEvents.length === 0 ? (

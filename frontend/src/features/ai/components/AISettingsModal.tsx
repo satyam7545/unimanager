@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Sliders, HelpCircle, Eye, EyeOff, Loader2, Check, X } from 'lucide-react';
 
 interface AISettingsModalProps {
@@ -73,37 +74,75 @@ export const AISettingsModal: React.FC<AISettingsModalProps> = ({
     });
   };
 
-  if (!isOpen) return null;
+  const shouldReduceMotion = useReducedMotion();
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const prevFocused = document.activeElement as HTMLElement | null;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      prevFocused?.focus();
+    };
+  }, [isOpen, onClose]);
 
   return (
-    <div className="fixed inset-0 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md z-50 animate-fade-in-up">
-      <div className="w-full max-w-md glass-panel rounded-2xl border border-white/5 flex flex-col overflow-hidden relative shadow-2xl">
+    <AnimatePresence>
+      {isOpen && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: shouldReduceMotion ? 0.12 : 0.2, ease: [0.23, 1, 0.32, 1] }}
+          onClick={onClose}
+          className="fixed inset-0 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md z-50"
+        >
+          <motion.div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="ai-settings-title"
+            initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 8 }}
+            animate={shouldReduceMotion ? { opacity: 1 } : { opacity: 1, scale: 1, y: 0 }}
+            exit={
+              shouldReduceMotion
+                ? { opacity: 0, transition: { duration: 0.12 } }
+                : { opacity: 0, scale: 0.96, y: 8, transition: { duration: 0.15, ease: [0.23, 1, 0.32, 1] } }
+            }
+            transition={{ duration: shouldReduceMotion ? 0.12 : 0.2, ease: [0.23, 1, 0.32, 1] }}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md glass-panel rounded-2xl border border-white/5 flex flex-col overflow-hidden relative shadow-2xl"
+          >
         <div className="px-6 py-4 border-b border-white/5 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <Sliders className="w-5 h-5 text-primary" />
-            <h3 className="text-base font-bold text-white">AI Assistant Settings</h3>
+            <Sliders className="w-5 h-5 text-primary" aria-hidden="true" />
+            <h3 id="ai-settings-title" className="text-base font-bold text-white">AI Assistant Settings</h3>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1 rounded-lg text-zinc-500 hover:text-white hover:bg-white/5 transition-colors"
+            aria-label="Close AI settings"
+            className="p-1 rounded-lg text-zinc-500 hover:text-white hover:bg-white/5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           >
-            <X className="w-5 h-5" />
+            <X className="w-5 h-5" aria-hidden="true" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-4 overflow-y-auto max-h-[75vh]">
+        <form onSubmit={handleSubmit} className="p-6 space-y-4 overflow-y-auto overscroll-contain max-h-[75vh]">
           <div className="space-y-1.5">
-            <label className="text-[10px] font-extrabold text-zinc-400 uppercase tracking-wider flex items-center gap-1">
+            <label htmlFor="ai-provider" className="text-[10px] font-extrabold text-zinc-400 uppercase tracking-wider flex items-center gap-1">
               <span>AI Provider Model</span>
               <span title="Select cloud endpoints or locally hosted LLM engines.">
-                <HelpCircle className="w-3.5 h-3.5 text-zinc-600" />
+                <HelpCircle className="w-3.5 h-3.5 text-zinc-600" aria-hidden="true" />
               </span>
             </label>
             <select
+              id="ai-provider"
               value={provider}
               onChange={(e) => handleProviderChange(e.target.value)}
-              className="w-full h-10 px-3 rounded-xl text-sm text-white bg-zinc-950 border border-white/5 focus:border-primary outline-none cursor-pointer"
+              className="w-full h-10 px-3 rounded-xl text-base sm:text-sm text-white bg-zinc-950 border border-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
             >
               <option value="openai">OpenAI (ChatGPT)</option>
               <option value="gemini">Google Gemini</option>
@@ -116,23 +155,25 @@ export const AISettingsModal: React.FC<AISettingsModalProps> = ({
 
           {['openai', 'gemini', 'claude', 'deepseek'].includes(provider) && (
             <div className="space-y-1.5">
-              <label className="text-[10px] font-extrabold text-zinc-400 uppercase tracking-wider">
+              <label htmlFor="ai-api-key" className="text-[10px] font-extrabold text-zinc-400 uppercase tracking-wider">
                 API Credentials Key
               </label>
               <div className="relative">
                 <input
+                  id="ai-api-key"
                   type={showApiKey ? 'text' : 'password'}
                   value={apiKey}
                   onChange={(e) => setApiKey(e.target.value)}
                   placeholder={settings?.apiKey ? '••••••••••••••••' : 'Enter API Key (write "mock" for testing)'}
-                  className="w-full h-10 pl-3 pr-10 rounded-xl text-sm text-white glass-input outline-none"
+                  className="w-full h-10 pl-3 pr-10 rounded-xl text-base sm:text-sm text-white glass-input"
                 />
                 <button
                   type="button"
                   onClick={() => setShowApiKey(!showApiKey)}
+                  aria-label={showApiKey ? 'Hide API key' : 'Show API key'}
                   className="absolute right-3.5 top-3 text-zinc-500 hover:text-white"
                 >
-                  {showApiKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  {showApiKey ? <EyeOff className="w-4 h-4" aria-hidden="true" /> : <Eye className="w-4 h-4" aria-hidden="true" />}
                 </button>
               </div>
               <p className="text-[10px] text-zinc-500">
@@ -236,7 +277,9 @@ export const AISettingsModal: React.FC<AISettingsModalProps> = ({
             </button>
           </div>
         </form>
-      </div>
-    </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 };

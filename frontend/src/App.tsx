@@ -6,6 +6,8 @@ import { authService } from './features/auth/services/auth.service';
 import { Login } from './pages/Login';
 import { Register } from './pages/Register';
 import { MainLayout } from './layouts/MainLayout';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { useUIStore } from './store/uiStore';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Loader2 } from 'lucide-react';
 
@@ -51,9 +53,20 @@ const AppContent: React.FC = () => {
   const [authView, setAuthView] = useState<'login' | 'register'>('login');
   const location = useLocation(); // Need this for AnimatePresence
 
-  // Trigger checkSession once at mount to retrieve valid cookies
+  // Trigger checkSession once at mount and hydrate theme
   useEffect(() => {
     authService.checkSession();
+
+    // Hydrate theme class onto document root
+    const theme = useUIStore.getState().theme;
+    const root = window.document.documentElement;
+    root.classList.remove('light', 'dark');
+    if (theme === 'system') {
+      const systemTheme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      root.classList.add(systemTheme);
+    } else {
+      root.classList.add(theme || 'dark');
+    }
   }, []);
 
   if (isLoading) {
@@ -68,7 +81,7 @@ const AppContent: React.FC = () => {
           transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
           className="flex flex-col items-center gap-4"
         >
-          <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-primary to-violet-400 flex items-center justify-center shadow-lg shadow-primary/30 relative">
+          <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-primary to-sky-400 flex items-center justify-center shadow-lg shadow-primary/30 relative">
             <span className="font-extrabold text-white text-xl">UM</span>
             <div className="absolute inset-0 rounded-2xl border border-white/20 animate-ping opacity-25" />
           </div>
@@ -99,36 +112,38 @@ const AppContent: React.FC = () => {
 
   return (
     <MainLayout>
-      <Suspense
-        fallback={
-          <div className="h-[60vh] flex flex-col items-center justify-center gap-3">
-            <Loader2 className="w-8 h-8 text-primary animate-spin" />
-            <span className="text-xs text-zinc-500 font-semibold tracking-wide">Initializing workspace...</span>
-          </div>
-        }
-      >
-        <AnimatePresence mode="wait">
-          <Routes location={location} key={location.pathname}>
-            <Route path="/" element={<Navigate to="/dashboard" replace />} />
-            <Route path="/dashboard" element={<PageTransition><Dashboard /></PageTransition>} />
-            <Route path="/subjects" element={<PageTransition><Subjects /></PageTransition>} />
-            <Route path="/subjects/:id" element={<PageTransition><Subjects /></PageTransition>} />
-            <Route path="/notes" element={<PageTransition><Notes /></PageTransition>} />
-            <Route path="/notes/:id" element={<PageTransition><Notes /></PageTransition>} />
-            <Route path="/assignments" element={<PageTransition><Assignments /></PageTransition>} />
-            <Route path="/planner" element={<PageTransition><Planner /></PageTransition>} />
-            <Route path="/calendar" element={<PageTransition><Calendar /></PageTransition>} />
-            <Route path="/projects" element={<PageTransition><Projects /></PageTransition>} />
-            <Route path="/habits" element={<PageTransition><Habits /></PageTransition>} />
-            <Route path="/analytics" element={<PageTransition><Analytics /></PageTransition>} />
-            <Route path="/ai" element={<PageTransition><AIAssistant /></PageTransition>} />
-            <Route path="/ai-assistant" element={<Navigate to="/ai" replace />} />
-            <Route path="/settings" element={<PageTransition><Settings /></PageTransition>} />
-            <Route path="/profile" element={<PageTransition><Profile /></PageTransition>} />
-            <Route path="*" element={<Navigate to="/dashboard" replace />} />
-          </Routes>
-        </AnimatePresence>
-      </Suspense>
+      <ErrorBoundary>
+        <Suspense
+          fallback={
+            <div className="h-[60vh] flex flex-col items-center justify-center gap-3">
+              <Loader2 className="w-8 h-8 text-primary animate-spin" />
+              <span className="text-xs text-zinc-500 font-semibold tracking-wide">Initializing workspace...</span>
+            </div>
+          }
+        >
+          <AnimatePresence mode="wait">
+            <Routes location={location} key={location.pathname}>
+              <Route path="/" element={<Navigate to="/dashboard" replace />} />
+              <Route path="/dashboard" element={<PageTransition><Dashboard /></PageTransition>} />
+              <Route path="/subjects" element={<PageTransition><Subjects /></PageTransition>} />
+              <Route path="/subjects/:id" element={<PageTransition><Subjects /></PageTransition>} />
+              <Route path="/notes" element={<PageTransition><Notes /></PageTransition>} />
+              <Route path="/notes/:id" element={<PageTransition><Notes /></PageTransition>} />
+              <Route path="/assignments" element={<PageTransition><Assignments /></PageTransition>} />
+              <Route path="/planner" element={<PageTransition><Planner /></PageTransition>} />
+              <Route path="/calendar" element={<PageTransition><Calendar /></PageTransition>} />
+              <Route path="/projects" element={<PageTransition><Projects /></PageTransition>} />
+              <Route path="/habits" element={<PageTransition><Habits /></PageTransition>} />
+              <Route path="/analytics" element={<PageTransition><Analytics /></PageTransition>} />
+              <Route path="/ai" element={<PageTransition><AIAssistant /></PageTransition>} />
+              <Route path="/ai-assistant" element={<Navigate to="/ai" replace />} />
+              <Route path="/settings" element={<PageTransition><Settings /></PageTransition>} />
+              <Route path="/profile" element={<PageTransition><Profile /></PageTransition>} />
+              <Route path="*" element={<Navigate to="/dashboard" replace />} />
+            </Routes>
+          </AnimatePresence>
+        </Suspense>
+      </ErrorBoundary>
     </MainLayout>
   );
 };

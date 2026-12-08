@@ -1,35 +1,8 @@
-import dotenv from 'dotenv';
+import { loadRuntimeEnv, resolveFrontendDist, setDbConnected } from './config/runtime';
+
+loadRuntimeEnv();
+
 import path from 'path';
-import fs from 'fs';
-
-// Try standard locations for .env
-const candidateEnvFiles = [
-  path.join(process.cwd(), '.env'),
-  path.join(process.cwd(), 'backend', '.env'),
-  path.join(__dirname, '..', '.env'),
-  path.join(__dirname, '..', '..', 'backend', '.env'),
-  path.join(__dirname, '..', '..', '.env'),
-];
-
-for (const envFile of candidateEnvFiles) {
-  if (fs.existsSync(envFile)) {
-    dotenv.config({ path: envFile });
-    break;
-  }
-}
-dotenv.config();
-
-// Ensure critical environment variables have safe fallbacks
-if (!process.env.DATABASE_URL) {
-  process.env.DATABASE_URL = 'mysql://user:password@localhost:3306/unimanager';
-}
-if (!process.env.JWT_ACCESS_SECRET) {
-  process.env.JWT_ACCESS_SECRET = 'unimanager_access_super_secret_key_12345!';
-}
-if (!process.env.JWT_REFRESH_SECRET) {
-  process.env.JWT_REFRESH_SECRET = 'unimanager_refresh_super_secret_key_54321!';
-}
-
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
@@ -90,7 +63,7 @@ app.use(
       if (!origin || origin.startsWith('http://localhost') || origin.startsWith('http://127.0.0.1') || origin === allowedOrigin) {
         return callback(null, true);
       }
-      callback(null, true);
+      callback(new Error('Blocked by CORS policy'));
     },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
@@ -106,23 +79,7 @@ app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 app.use('/api/v1', apiRouter);
 
 // Serve frontend build if available (production / desktop mode)
-const candidateFrontendPaths = [
-  process.env.FRONTEND_DIST,
-  path.join(process.cwd(), 'frontend', 'dist'),
-  path.join(__dirname, '../../frontend/dist'),
-  path.join(__dirname, '../frontend/dist'),
-  path.join(__dirname, '../../../frontend/dist'),
-  (process as any).resourcesPath ? path.join((process as any).resourcesPath, 'app.asar.unpacked', 'frontend', 'dist') : undefined,
-  (process as any).resourcesPath ? path.join((process as any).resourcesPath, 'frontend', 'dist') : undefined,
-].filter((p): p is string => Boolean(p && typeof p === 'string'));
-
-const frontendDist = candidateFrontendPaths.find((p) => {
-  try {
-    return fs.existsSync(p) && fs.existsSync(path.join(p, 'index.html'));
-  } catch {
-    return false;
-  }
-});
+const frontendDist = resolveFrontendDist();
 
 if (frontendDist) {
   console.log(`[Backend] Serving frontend static assets from: ${frontendDist}`);
@@ -146,41 +103,50 @@ if (frontendDist) {
 // Centralized Error Middleware (Must be attached last)
 app.use(errorHandler);
 
-// Validate critical environment variables at startup
-if (!process.env.JWT_ACCESS_SECRET || !process.env.JWT_REFRESH_SECRET) {
-  console.error('❌ FATAL: JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must be set in .env');
-  process.exit(1);
-}
+export const connectWithRetry = async (retries = 3, delay = 2000): Promise<boolean> => {
+  for (let attempt = 1; attempt <= retries; attempt++) {
+    try {
+      await prisma.$connect();
+      setDbConnected(true);
+      console.log('🔌 Connected to MySQL Database successfully via Prisma ORM.');
+      return true;
+    } catch (err: any) {
+      console.warn(`⚠️ Database connection attempt ${attempt}/${retries} failed: ${err.message}`);
+      if (attempt < retries) {
+        await new Promise((resolve) => setTimeout(resolve, delay * attempt));
+      }
+    }
+  }
+  setDbConnected(false);
+  console.error('⚠️ Could not connect to database after retries. Backend running in degraded/offline mode.');
+  return false;
+};
 
 // Database connection verification and startup
 const startServer = async () => {
-  try {
-    // Ping DB to verify credentials at start
-    await prisma.$connect();
-    console.log('🔌 Connected to MySQL Database successfully via Prisma ORM.');
+  // Start HTTP server first so local desktop window or health checks don't fail immediately
+  const server = app.listen(PORT, () => {
+    console.log(`🚀 UniManager Backend running in [${process.env.NODE_ENV || 'development'}] mode on port ${PORT}`);
+  });
 
-    const server = app.listen(PORT, () => {
-      console.log(`🚀 UniManager Backend running in [${process.env.NODE_ENV || 'development'}] mode on port ${PORT}`);
-    });
+  // Attempt database connection with retry
+  connectWithRetry();
 
-    // Graceful shutdown handlers
-    const shutdown = async (signal: string) => {
-      console.log(`\n🛑 ${signal} received. Shutting down gracefully...`);
-      server.close(async () => {
+  // Graceful shutdown handlers
+  const shutdown = async (signal: string) => {
+    console.log(`\n🛑 ${signal} received. Shutting down gracefully...`);
+    server.close(async () => {
+      try {
         await prisma.$disconnect();
         console.log('📴 Database connections closed. Process exiting.');
-        process.exit(0);
-      });
-      // Force exit after 10s if connections don't close
-      setTimeout(() => process.exit(1), 10000);
-    };
+      } catch {}
+      process.exit(0);
+    });
+    setTimeout(() => process.exit(1), 10000);
+  };
 
-    process.on('SIGTERM', () => shutdown('SIGTERM'));
-    process.on('SIGINT', () => shutdown('SIGINT'));
-  } catch (error) {
-    console.error('❌ Failed to connect to MySQL database at startup:', error);
-    process.exit(1);
-  }
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
 };
 
 startServer();

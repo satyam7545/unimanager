@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useUIStore } from '@/store/uiStore';
 import { api } from '@/services/api';
+import { playFocusCompleteChime } from '@/utils/audio';
 
 export const FocusModal: React.FC = () => {
   const queryClient = useQueryClient();
@@ -45,26 +46,10 @@ export const FocusModal: React.FC = () => {
     }
   }, [focusTask]);
 
-  // Audio chime using Web Audio API
+  // Audio chime using singleton AudioContext manager
   const playChime = () => {
     if (!soundEnabled) return;
-    try {
-      const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(523.25, ctx.currentTime); // C5
-      osc.frequency.setValueAtTime(659.25, ctx.currentTime + 0.15); // E5
-      osc.frequency.setValueAtTime(783.99, ctx.currentTime + 0.3); // G5
-      gain.gain.setValueAtTime(0.15, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.8);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start();
-      osc.stop(ctx.currentTime + 0.8);
-    } catch (e) {
-      console.warn('Audio playback error:', e);
-    }
+    playFocusCompleteChime();
   };
 
   // Timer interval
@@ -111,6 +96,10 @@ export const FocusModal: React.FC = () => {
     mutationFn: async ({ status }: { status: 'DONE' | 'IN_PROGRESS' }) => {
       if (!focusTask) return;
       const actualMinutes = Math.max(1, Math.round(elapsedSeconds / 60));
+      if (focusTask.id === 'focus-session') {
+        // Ad-hoc focus session created from Command Palette (no database task to update)
+        return { data: { success: true } };
+      }
       return api.post(`/tasks/${focusTask.id}/focus-complete`, {
         actualMinutes,
         status,
@@ -377,10 +366,9 @@ export const FocusModal: React.FC = () => {
                         ← Back to notes list
                       </button>
                       <h4 className="text-sm font-bold text-white mb-2">{activeNoteContent.title}</h4>
-                      <div
-                        className="text-xs text-zinc-300 leading-relaxed overflow-y-auto flex-1 pr-1 prose prose-invert max-w-none text-left"
-                        dangerouslySetInnerHTML={{ __html: activeNoteContent.content }}
-                      />
+                      <div className="text-xs text-zinc-300 leading-relaxed overflow-y-auto flex-1 pr-1 prose prose-invert max-w-none text-left whitespace-pre-wrap">
+                        {activeNoteContent.content?.replace(/<[^>]*>/g, '') || ''}
+                      </div>
                     </div>
                   )}
                 </motion.div>

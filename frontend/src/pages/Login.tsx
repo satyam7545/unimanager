@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import { Mail, Lock, ArrowRight, AlertCircle, Loader2 } from 'lucide-react';
 import { authService } from '../features/auth/services/auth.service';
 import { GlassCard } from '@/components/GlassCard';
@@ -13,6 +13,7 @@ export const Login: React.FC<LoginProps> = ({ onNavigateToRegister }) => {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const shouldReduceMotion = useReducedMotion();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -35,18 +36,21 @@ export const Login: React.FC<LoginProps> = ({ onNavigateToRegister }) => {
 
   return (
     <div className="min-h-screen flex items-center justify-center p-4 relative">
+      {/* Draggable header region for frameless desktop window */}
+      <div className="fixed top-0 left-0 right-0 h-8 z-50" style={{ WebkitAppRegion: 'drag' } as any} />
+
       {/* Background ambient light rings */}
       <div className="absolute top-1/4 left-1/4 w-72 h-72 rounded-full bg-primary/10 blur-[100px] pointer-events-none" />
-      <div className="absolute bottom-1/4 right-1/4 w-80 h-80 rounded-full bg-violet-500/10 blur-[100px] pointer-events-none" />
+      <div className="absolute bottom-1/4 right-1/4 w-80 h-80 rounded-full bg-sky-500/10 blur-[100px] pointer-events-none" />
 
       <div className="w-full max-w-md">
         <motion.div
-          initial={{ opacity: 0, y: -20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
+          initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -20 }}
+          animate={shouldReduceMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
+          transition={{ duration: shouldReduceMotion ? 0.15 : 0.5, ease: [0.16, 1, 0.3, 1] }}
           className="text-center mb-8"
         >
-          <div className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-gradient-to-tr from-primary to-violet-400 shadow-lg shadow-primary/20 mb-4">
+          <div className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-gradient-to-tr from-primary to-sky-400 shadow-lg shadow-primary/20 mb-4">
             <span className="font-extrabold text-white text-lg">UM</span>
           </div>
           <h2 className="text-3xl font-extrabold tracking-tight text-white">Welcome Back</h2>
@@ -55,27 +59,32 @@ export const Login: React.FC<LoginProps> = ({ onNavigateToRegister }) => {
 
         <GlassCard hoverEffect={false} className="border-white/5 relative z-10">
           <form onSubmit={handleSubmit} className="space-y-5">
-            {error && (
-              <motion.div
-                initial={{ opacity: 0, scale: 0.95 }}
-                animate={{ opacity: 1, scale: 1 }}
-                className="p-3.5 rounded-lg border border-red-500/10 bg-red-500/5 text-red-400 text-xs flex items-start gap-2.5"
-              >
-                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                <span>{error}</span>
-              </motion.div>
-            )}
+            <div role="alert" aria-live="polite">
+              {error && (
+                <div
+                  id="login-error"
+                  className="p-3.5 rounded-lg border border-red-500/10 bg-red-500/5 text-red-400 text-xs flex items-start gap-2.5"
+                >
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                  <span>{error}</span>
+                </div>
+              )}
+            </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">Email Address</label>
+              <label htmlFor="login-email" className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">Email Address</label>
               <div className="relative">
-                <Mail className="absolute left-3 top-3 w-4 h-4 text-zinc-500" />
+                <Mail className="absolute left-3 top-3 w-4 h-4 text-zinc-500" aria-hidden="true" />
                 <input
+                  id="login-email"
                   type="email"
+                  autoComplete="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="name@university.edu"
-                  className="w-full h-10 pl-10 pr-4 rounded-lg text-sm text-white glass-input transition-all"
+                  aria-invalid={Boolean(error)}
+                  aria-describedby={error ? 'login-error' : undefined}
+                  className="w-full h-10 pl-10 pr-4 rounded-lg text-base sm:text-sm text-white glass-input transition-all"
                   required
                 />
               </div>
@@ -83,17 +92,27 @@ export const Login: React.FC<LoginProps> = ({ onNavigateToRegister }) => {
 
             <div className="space-y-1.5">
               <div className="flex justify-between items-center">
-                <label className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">Password</label>
-                <a href="#forgot" className="text-xs text-primary hover:underline font-medium">Forgot?</a>
+                <label htmlFor="login-password" className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">Password</label>
+                <button
+                  type="button"
+                  onClick={() => setError('Password recovery: Please reset your password via your local administrator or MySQL database.')}
+                  className="text-xs text-primary hover:underline font-medium"
+                >
+                  Forgot?
+                </button>
               </div>
               <div className="relative">
-                <Lock className="absolute left-3 top-3 w-4 h-4 text-zinc-500" />
+                <Lock className="absolute left-3 top-3 w-4 h-4 text-zinc-500" aria-hidden="true" />
                 <input
+                  id="login-password"
                   type="password"
+                  autoComplete="current-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full h-10 pl-10 pr-4 rounded-lg text-sm text-white glass-input transition-all"
+                  aria-invalid={Boolean(error)}
+                  aria-describedby={error ? 'login-error' : undefined}
+                  className="w-full h-10 pl-10 pr-4 rounded-lg text-base sm:text-sm text-white glass-input transition-all"
                   required
                 />
               </div>

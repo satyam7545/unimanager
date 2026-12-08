@@ -38,11 +38,15 @@ router.use('/backup', backupRoutes);
 router.use('/search', searchRoutes);
 router.use('/attachments', attachmentRoutes);
 
+import { isDbConnected } from '../config/runtime';
+
 // Health check endpoint
 router.get('/health', (_req, res) => {
+  const connected = isDbConnected();
   res.status(200).json({
     status: 'success',
-    message: 'UniManager API is healthy and operational.',
+    message: connected ? 'UniManager API is healthy and operational.' : 'UniManager API running in offline/degraded mode.',
+    database: connected ? 'connected' : 'disconnected',
     timestamp: new Date().toISOString(),
   });
 });

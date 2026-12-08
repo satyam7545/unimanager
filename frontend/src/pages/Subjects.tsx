@@ -356,8 +356,8 @@ export const Subjects: React.FC = () => {
       {/* Subjects Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-2xl md:text-3xl font-extrabold tracking-tight text-white">Subject Registry</h2>
-          <p className="text-sm text-zinc-400 mt-1">Manage and access scoped resource lists for your university courses.</p>
+          <h2 className="text-2xl md:text-3xl font-extrabold tracking-tight text-foreground">Subject Registry</h2>
+          <p className="text-sm text-muted-foreground mt-1">Manage and access scoped resource lists for your university courses.</p>
         </div>
 
         <button
@@ -365,7 +365,7 @@ export const Subjects: React.FC = () => {
             setErrorMsg(null);
             setShowAddModal(true);
           }}
-          className="flex items-center gap-1.5 h-10 px-4 rounded-lg bg-primary hover:bg-primary/90 text-white font-semibold text-sm transition-all duration-200 active:scale-[0.98]"
+          className="flex items-center gap-1.5 h-10 px-4 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground font-semibold text-sm transition-all duration-200 active:scale-[0.98] shadow-sm shadow-primary/20"
         >
           <Plus className="w-4 h-4" />
           <span>New Subject</span>
@@ -375,14 +375,14 @@ export const Subjects: React.FC = () => {
       {subjectsLoading ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 animate-pulse">
           {[1, 2, 3].map((i) => (
-            <div key={i} className="h-32 bg-white/5 rounded-xl border border-white/5" />
+            <div key={i} className="h-32 bg-secondary/40 rounded-xl border border-border" />
           ))}
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
           {subjectsData?.length === 0 ? (
-            <div className="col-span-full py-12 text-center border border-dashed border-white/10 rounded-xl bg-white/[0.01]">
-              <p className="text-zinc-500 text-sm">No subjects created yet. Click "New Subject" to begin.</p>
+            <div className="col-span-full py-12 text-center border border-dashed border-border rounded-xl bg-card/40">
+              <p className="text-muted-foreground text-sm">No subjects created yet. Click "New Subject" to begin.</p>
             </div>
           ) : (
             subjectsData?.map((subject: any) => (
@@ -392,14 +392,14 @@ export const Subjects: React.FC = () => {
                   setSelectedSubjectId(subject.id);
                   navigate(`/subjects/${subject.id}`);
                 }}
-                className="border-white/5 flex flex-col justify-between h-36 cursor-pointer"
+                className="border-border flex flex-col justify-between h-36 cursor-pointer shadow-xs"
                 glowColor={`${subject.color}15`}
                 style={{ borderLeft: `3px solid ${subject.color}` }}
               >
                 <div>
-                  <h3 className="font-bold text-lg text-white truncate">{subject.name}</h3>
+                  <h3 className="font-bold text-lg text-foreground truncate">{subject.name}</h3>
                   <div className="flex items-center gap-1.5 mt-1">
-                    <span className="text-xs text-zinc-500 block">Course Code Scopes</span>
+                    <span className="text-xs text-muted-foreground block">Course Code Scopes</span>
                     {subject.semester && (
                       <span className="text-[9px] px-1.5 py-0.5 rounded font-extrabold bg-primary/20 text-primary border border-primary/30">
                         Sem {subject.semester}
@@ -407,14 +407,14 @@ export const Subjects: React.FC = () => {
                     )}
                   </div>
                 </div>
-                <div className="flex items-center justify-between border-t border-white/5 pt-3 mt-4">
-                  <span className="text-xs text-zinc-400 font-medium flex items-center gap-1">
+                <div className="flex items-center justify-between border-t border-border pt-3 mt-4">
+                  <span className="text-xs text-muted-foreground font-medium flex items-center gap-1">
                     <FolderOpen className="w-3.5 h-3.5 text-primary" />
                     <span>Open Workspace</span>
                   </span>
                   <button
                     onClick={(e) => handleDeleteSubject(subject.id, e)}
-                    className="p-1 text-zinc-500 hover:text-red-400 rounded transition-colors"
+                    className="p-1 text-muted-foreground hover:text-rose-500 rounded transition-colors"
                     title="Delete"
                   >
                     <Trash2 className="w-4 h-4" />
@@ -428,9 +428,9 @@ export const Subjects: React.FC = () => {
 
       {/* Add Modal */}
       {showAddModal && (
-        <div className="fixed inset-0 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm z-50 animate-fade-in-up">
-          <div className="w-full max-w-sm glass-panel rounded-xl p-6 relative">
-            <h3 className="text-lg font-bold text-white mb-4">Add Course Subject</h3>
+        <div className="fixed inset-0 flex items-center justify-center p-4 bg-background/80 backdrop-blur-md z-50 animate-fade-in-up">
+          <div className="w-full max-w-sm glass-panel rounded-2xl p-6 relative shadow-2xl border border-border">
+            <h3 className="text-lg font-bold text-foreground mb-4">Add Course Subject</h3>
             
             {errorMsg && (
               <div className="p-3 mb-4 rounded-lg border border-red-500/10 bg-red-500/5 text-red-400 text-xs flex items-center gap-2">
@@ -441,19 +441,19 @@ export const Subjects: React.FC = () => {
 
             <form onSubmit={handleCreateSubject} className="space-y-4">
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">Subject Name</label>
+                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Subject Name</label>
                 <input
                   type="text"
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
                   placeholder="e.g., Operating Systems"
-                  className="w-full h-10 px-3 rounded-lg text-sm text-white glass-input"
+                  className="w-full h-10 px-3 rounded-lg text-sm text-foreground glass-input"
                   required
                 />
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">Theme Color</label>
+                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Theme Color</label>
                 <div className="flex items-center gap-2">
                   {colors.map((c) => (
                     <button
@@ -461,7 +461,7 @@ export const Subjects: React.FC = () => {
                       type="button"
                       onClick={() => setNewColor(c)}
                       className={`w-6 h-6 rounded-full border-2 transition-all ${
-                        newColor === c ? 'border-white scale-110 shadow-md shadow-white/10' : 'border-transparent hover:scale-105'
+                        newColor === c ? 'border-foreground scale-110 shadow-md shadow-black/20' : 'border-transparent hover:scale-105'
                       }`}
                       style={{ backgroundColor: c }}
                     />
@@ -470,11 +470,11 @@ export const Subjects: React.FC = () => {
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">Academic Semester</label>
+                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Academic Semester</label>
                 <select
                   value={newSemester}
                   onChange={(e) => setNewSemester(e.target.value)}
-                  className="w-full h-10 px-3 bg-zinc-900 border border-white/10 rounded-lg text-sm text-white focus:outline-none"
+                  className="w-full h-10 px-3 bg-secondary/80 border border-border rounded-lg text-sm text-foreground focus:outline-none"
                 >
                   <option value="">None / Not Applicable</option>
                   {[1, 2, 3, 4, 5, 6, 7, 8].map((s) => (
@@ -489,13 +489,13 @@ export const Subjects: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setShowAddModal(false)}
-                  className="flex-1 h-9 rounded-lg border border-white/5 bg-white/[0.02] hover:bg-white/[0.05] text-zinc-400 hover:text-white text-xs font-semibold transition-all"
+                  className="flex-1 h-9 rounded-lg border border-border bg-secondary/50 hover:bg-secondary text-muted-foreground hover:text-foreground text-xs font-semibold transition-all"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 h-9 rounded-lg bg-primary hover:bg-primary/90 text-white text-xs font-semibold transition-all"
+                  className="flex-1 h-9 rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-semibold transition-all shadow-xs"
                 >
                   Create
                 </button>
@@ -559,6 +559,7 @@ export const Subjects: React.FC = () => {
                   localStorage.setItem('selectedNoteId', viewingNote.id);
                   setViewingNote(null);
                   setActiveSection('Notes');
+                  navigate('/notes');
                 }}
                 className="flex-1 h-10 rounded-lg bg-primary hover:bg-primary/90 text-white text-xs font-semibold transition-all flex items-center justify-center gap-1.5"
               >
@@ -663,6 +664,7 @@ export const Subjects: React.FC = () => {
                   localStorage.setItem('selectedAssignmentId', viewingAssignment.id);
                   setViewingAssignment(null);
                   setActiveSection('Assignments');
+                  navigate('/assignments');
                 }}
                 className="flex-1 h-10 rounded-lg bg-primary hover:bg-primary/90 text-white text-xs font-semibold transition-all flex items-center justify-center gap-1.5"
               >

@@ -82,9 +82,9 @@ export class IntelligenceService {
       assignment?: { id: string; title: string; deadline?: Date; subjectId?: string | null } | null;
       project?: { id: string; name: string } | null;
     })[],
-    upcomingExams: Event[]
+    upcomingExams: Event[],
+    now: Date = new Date()
   ): PrioritizedTask[] {
-    const now = new Date();
     const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
 
@@ -176,10 +176,9 @@ export class IntelligenceService {
     assignments: (Assignment & {
       subject?: { id: string; name: string; color: string } | null;
     })[],
-    upcomingExams: Event[]
+    upcomingExams: Event[],
+    now: Date = new Date()
   ): PrioritizedAssignment[] {
-    const now = new Date();
-
     return assignments.map((ass) => {
       let score = 20;
       const reasons: string[] = [];
@@ -246,10 +245,9 @@ export class IntelligenceService {
   getWhatToWorkOnNow(
     prioritizedTasks: PrioritizedTask[],
     prioritizedAssignments: PrioritizedAssignment[],
-    upcomingExams: (Event & { subject?: { id: string; name: string; color: string } | null })[]
+    upcomingExams: (Event & { subject?: { id: string; name: string; color: string } | null })[],
+    now: Date = new Date()
   ): WorkRecommendation | null {
-    const now = new Date();
-
     // 1. In-progress task
     const inProgressTask = prioritizedTasks.find((t) => t.status === 'IN_PROGRESS');
     if (inProgressTask) {
@@ -349,9 +347,9 @@ export class IntelligenceService {
       assignments: Assignment[];
       tasks: Task[];
       events: Event[];
-    })[]
+    })[],
+    now: Date = new Date()
   ): SubjectHealth[] {
-    const now = new Date();
     const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
 
     return subjects.map((subj) => {
@@ -426,10 +424,10 @@ export class IntelligenceService {
   getWorkloadAnalysis(
     tasks: Task[],
     assignments: Assignment[],
-    events: Event[]
+    events: Event[],
+    now: Date = new Date()
   ): WorkloadMetrics {
-    const now = new Date();
-    const endOfWeek = new Date();
+    const endOfWeek = new Date(now);
     endOfWeek.setDate(endOfWeek.getDate() + (7 - endOfWeek.getDay()));
     endOfWeek.setHours(23, 59, 59, 999);
 
@@ -498,9 +496,9 @@ export class IntelligenceService {
    */
   getOverdueRecovery(
     tasks: (Task & { subject?: { name: string; color: string } | null; assignment?: { title: string } | null })[],
-    assignments: (Assignment & { subject?: { name: string; color: string } | null })[]
+    assignments: (Assignment & { subject?: { name: string; color: string } | null })[],
+    now: Date = new Date()
   ): OverdueItem[] {
-    const now = new Date();
     const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     const overdueList: OverdueItem[] = [];
 

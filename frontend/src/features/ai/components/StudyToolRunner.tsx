@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ChevronLeft,
   ChevronRight,
@@ -13,115 +14,220 @@ import {
   Circle,
   X,
 } from 'lucide-react';
+import { api } from '@/services/api';
+import { safeJsonParse } from '@/features/ai/api/aiClient';
 import { MarkdownText } from './MarkdownRenderer';
 
 interface StudyToolRunnerProps {
   activeTool: string;
   toolsList: any[];
-  setActiveTool: (id: string | null) => void;
-  executeStudyTool: (e: React.FormEvent) => void;
-  toolLoading: boolean;
-  toolError: string | null;
-
-  // Form fields
-  selectedFile: File | null;
-  handleFileChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
-  plannerHours: number;
-  setPlannerHours: (h: number) => void;
-  selectedWeakSubjects: string[];
-  handleToggleWeakSubject: (subj: string) => void;
-  selectedAssignmentId: string;
-  setSelectedAssignmentId: (id: string) => void;
-  selectedProjectId: string;
-  setSelectedProjectId: (id: string) => void;
-  selectedNoteId: string;
-  setSelectedNoteId: (id: string) => void;
-  customTopic: string;
-  setCustomTopic: (t: string) => void;
-  customTextContent: string;
-  setCustomTextContent: (t: string) => void;
-  quizQuestionCount: number;
-  setQuizQuestionCount: (c: number) => void;
-
-  // Context lists
-  subjectsList: any[] | undefined;
-  assignmentsList: any[] | undefined;
-  projectsList: any[] | undefined;
-  notesList: any[] | undefined;
-
-  // Results
-  pdfSummaryResult: string;
-  ocrResult: string;
-  plannerResult: any[];
-  assignmentTasks: any[];
-  projectTasks: any[];
-  revisionNotesResult: string;
-  flashcardsResult: any[];
-  quizResult: any[];
-
-  // Flashcards & Quiz states
-  flashcardIndex: number;
-  setFlashcardIndex: React.Dispatch<React.SetStateAction<number>>;
-  flashcardFlipped: boolean;
-  setFlashcardFlipped: (f: boolean) => void;
-  quizAnswers: Record<number, string>;
-  setQuizAnswers: React.Dispatch<React.SetStateAction<Record<number, string>>>;
-  showQuizExplanation: Record<number, boolean>;
-  setShowQuizExplanation: React.Dispatch<React.SetStateAction<Record<number, boolean>>>;
-  importState: Record<string, 'idle' | 'loading' | 'success'>;
-  handleSaveTextAsNote: (title: string, content: string) => void;
-  handleImportTasksToEntity: (type: 'project' | 'assignment', targetId: string, list: any[]) => void;
+  onClose: () => void;
+  initialNoteId?: string;
 }
 
 export const StudyToolRunner: React.FC<StudyToolRunnerProps> = ({
   activeTool,
   toolsList,
-  setActiveTool,
-  executeStudyTool,
-  toolLoading,
-  toolError,
-  selectedFile,
-  handleFileChange,
-  plannerHours,
-  setPlannerHours,
-  selectedWeakSubjects,
-  handleToggleWeakSubject,
-  selectedAssignmentId,
-  setSelectedAssignmentId,
-  selectedProjectId,
-  setSelectedProjectId,
-  selectedNoteId,
-  setSelectedNoteId,
-  customTopic,
-  setCustomTopic,
-  customTextContent,
-  setCustomTextContent,
-  quizQuestionCount,
-  setQuizQuestionCount,
-  subjectsList,
-  assignmentsList,
-  projectsList,
-  notesList,
-  pdfSummaryResult,
-  ocrResult,
-  plannerResult,
-  assignmentTasks,
-  projectTasks,
-  revisionNotesResult,
-  flashcardsResult,
-  quizResult,
-  flashcardIndex,
-  setFlashcardIndex,
-  flashcardFlipped,
-  setFlashcardFlipped,
-  quizAnswers,
-  setQuizAnswers,
-  showQuizExplanation,
-  setShowQuizExplanation,
-  importState,
-  handleSaveTextAsNote,
-  handleImportTasksToEntity,
+  onClose,
+  initialNoteId = '',
 }) => {
+  const queryClient = useQueryClient();
+  const setActiveTool = (id: string | null) => {
+    if (!id) onClose();
+  };
+
+  // Form states
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [plannerHours, setPlannerHours] = useState<number>(4);
+  const [selectedWeakSubjects, setSelectedWeakSubjects] = useState<string[]>([]);
+  const [selectedAssignmentId, setSelectedAssignmentId] = useState<string>('');
+  const [selectedProjectId, setSelectedProjectId] = useState<string>('');
+  const [selectedNoteId, setSelectedNoteId] = useState<string>(initialNoteId);
+  const [customTextContent, setCustomTextContent] = useState<string>('');
+  const [customTopic, setCustomTopic] = useState<string>('');
+  const [quizQuestionCount, setQuizQuestionCount] = useState<number>(5);
+
+  useEffect(() => {
+    setToolError(null);
+  }, [activeTool]);
+
+  useEffect(() => {
+    if (initialNoteId) {
+      setSelectedNoteId(initialNoteId);
+    }
+  }, [initialNoteId]);
+
+  // Results states
+  const [toolLoading, setToolLoading] = useState(false);
+  const [toolError, setToolError] = useState<string | null>(null);
+  const [pdfSummaryResult, setPdfSummaryResult] = useState<string>('');
+  const [ocrResult, setOcrResult] = useState<string>('');
+  const [plannerResult, setPlannerResult] = useState<any[]>([]);
+  const [assignmentTasks, setAssignmentTasks] = useState<any[]>([]);
+  const [revisionNotesResult, setRevisionNotesResult] = useState<string>('');
+  const [flashcardsResult, setFlashcardsResult] = useState<any[]>([]);
+  const [quizResult, setQuizResult] = useState<any[]>([]);
+  const [projectTasks, setProjectTasks] = useState<any[]>([]);
+
+  // Interactive UI states
+  const [flashcardIndex, setFlashcardIndex] = useState(0);
+  const [flashcardFlipped, setFlashcardFlipped] = useState(false);
+  const [quizAnswers, setQuizAnswers] = useState<Record<number, string>>({});
+  const [showQuizExplanation, setShowQuizExplanation] = useState<Record<number, boolean>>({});
+  const [importState, setImportState] = useState<Record<string, 'idle' | 'loading' | 'success'>>({
+    note: 'idle',
+    tasks: 'idle',
+  });
+
+  // Contextual workspace lists
+  const { data: subjectsList } = useQuery({
+    queryKey: ['subjects'],
+    queryFn: async () => (await api.get('/subjects')).data.subjects,
+  });
+  const { data: assignmentsList } = useQuery({
+    queryKey: ['assignments'],
+    queryFn: async () => (await api.get('/assignments')).data.assignments,
+  });
+  const { data: projectsList } = useQuery({
+    queryKey: ['projects'],
+    queryFn: async () => (await api.get('/projects')).data.projects,
+  });
+  const { data: notesList } = useQuery({
+    queryKey: ['notes'],
+    queryFn: async () => (await api.get('/notes')).data.notes,
+  });
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files && e.target.files[0]) {
+      setSelectedFile(e.target.files[0]);
+    }
+  };
+
+  const handleToggleWeakSubject = (subjName: string) => {
+    setSelectedWeakSubjects((prev) =>
+      prev.includes(subjName) ? prev.filter((s) => s !== subjName) : [...prev, subjName]
+    );
+  };
+
+  const executeStudyTool = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setToolLoading(true);
+    setToolError(null);
+    setFlashcardIndex(0);
+    setFlashcardFlipped(false);
+    setQuizAnswers({});
+    setShowQuizExplanation({});
+
+    try {
+      if (activeTool === 'summarize-pdf') {
+        if (!selectedFile) throw new Error('Please upload a PDF document first.');
+        const formData = new FormData();
+        formData.append('file', selectedFile);
+        const res = await api.post('/ai/features/summarize-pdf', formData);
+        setPdfSummaryResult(res.data.summary);
+      } else if (activeTool === 'ocr-image') {
+        if (!selectedFile) throw new Error('Please upload an image document first.');
+        const formData = new FormData();
+        formData.append('file', selectedFile);
+        const res = await api.post('/ai/features/ocr-image', formData);
+        setOcrResult(res.data.text);
+      } else if (activeTool === 'study-planner') {
+        const res = await api.post('/ai/features/study-planner', {
+          availableHours: plannerHours,
+          weakSubjects: selectedWeakSubjects,
+        });
+        const parsed = safeJsonParse(res.data.plan, []);
+        setPlannerResult(Array.isArray(parsed) ? parsed : []);
+      } else if (activeTool === 'assignment-assistant') {
+        if (!selectedAssignmentId) throw new Error('Please select an assignment to break down.');
+        const res = await api.post('/ai/features/assignment-assistant', {
+          assignmentId: selectedAssignmentId,
+        });
+        const parsed = safeJsonParse(res.data.tasks, []);
+        setAssignmentTasks(Array.isArray(parsed) ? parsed : []);
+      } else if (activeTool === 'revision-notes') {
+        const res = await api.post('/ai/features/revision-notes', {
+          content: customTextContent,
+          noteId: selectedNoteId || undefined,
+        });
+        setRevisionNotesResult(res.data.notes);
+      } else if (activeTool === 'flashcards') {
+        const res = await api.post('/ai/features/flashcards', {
+          content: customTextContent,
+          noteId: selectedNoteId || undefined,
+          topic: customTopic || undefined,
+        });
+        const parsed = safeJsonParse(res.data.flashcards, []);
+        setFlashcardsResult(Array.isArray(parsed) ? parsed : []);
+      } else if (activeTool === 'quiz') {
+        const res = await api.post('/ai/features/quiz', {
+          content: customTextContent,
+          noteId: selectedNoteId || undefined,
+          topic: customTopic || undefined,
+          questionCount: quizQuestionCount,
+        });
+        const parsed = safeJsonParse(res.data.quiz, []);
+        setQuizResult(Array.isArray(parsed) ? parsed : []);
+      } else if (activeTool === 'project-assistant') {
+        if (!selectedProjectId) throw new Error('Please select a project board to suggest milestones.');
+        const res = await api.post('/ai/features/project-assistant', {
+          projectId: selectedProjectId,
+        });
+        const parsed = safeJsonParse(res.data.tasks, []);
+        setProjectTasks(Array.isArray(parsed) ? parsed : []);
+      }
+    } catch (err: any) {
+      console.error(err);
+      setToolError(err.response?.data?.message || err.message || 'Execution error occurred during AI processing.');
+    } finally {
+      setToolLoading(false);
+    }
+  };
+
+  const handleSaveTextAsNote = async (title: string, content: string) => {
+    setImportState((prev) => ({ ...prev, note: 'loading' }));
+    try {
+      await api.post('/notes', { title, content, isRichText: false });
+      setImportState((prev) => ({ ...prev, note: 'success' }));
+      queryClient.invalidateQueries({ queryKey: ['notes'] });
+      setTimeout(() => setImportState((prev) => ({ ...prev, note: 'idle' })), 2000);
+    } catch {
+      alert('Failed to save summary as a note.');
+      setImportState((prev) => ({ ...prev, note: 'idle' }));
+    }
+  };
+
+  const handleImportTasksToEntity = async (type: 'project' | 'assignment', targetId: string, list: any[]) => {
+    setImportState((prev) => ({ ...prev, tasks: 'loading' }));
+    try {
+      for (const t of list) {
+        const payload: any = {
+          title: t.title,
+          priority: t.priority || 'MEDIUM',
+          status: 'TODO',
+        };
+        if (type === 'project') {
+          payload.projectId = targetId;
+          payload.columnId = 'ideas';
+        } else {
+          payload.assignmentId = targetId;
+        }
+        await api.post('/tasks', payload);
+      }
+      setImportState((prev) => ({ ...prev, tasks: 'success' }));
+      if (type === 'project') {
+        queryClient.invalidateQueries({ queryKey: ['projectDetails', targetId] });
+      } else {
+        queryClient.invalidateQueries({ queryKey: ['assignments'] });
+      }
+      queryClient.invalidateQueries({ queryKey: ['dashboardSummary'] });
+      setTimeout(() => setImportState((prev) => ({ ...prev, tasks: 'idle' })), 2000);
+    } catch {
+      alert('Failed to sync tasks to the database board.');
+      setImportState((prev) => ({ ...prev, tasks: 'idle' }));
+    }
+  };
+
   const currentTool = toolsList.find((t) => t.id === activeTool);
 
   return (

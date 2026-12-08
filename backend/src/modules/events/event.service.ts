@@ -1,26 +1,34 @@
-import { EventRepository } from './event.repository';
-import { NotFoundError, ForbiddenError } from '../../utils/errors';
 import { Event } from '@prisma/client';
 import { prisma } from '../../utils/prisma';
+import { assertOwned } from '../../utils/auth';
 
 export class EventService {
-  private repository = new EventRepository();
-
   async getAllEvents(userId: string, start?: string, end?: string): Promise<Event[]> {
     const startDate = start ? new Date(start) : undefined;
     const endDate = end ? new Date(end) : undefined;
-    return this.repository.findAllByUserId(userId, startDate, endDate);
+    return prisma.event.findMany({
+      where: {
+        userId,
+        AND: [
+          startDate ? { startAt: { gte: startDate } } : {},
+          endDate ? { endAt: { lte: endDate } } : {},
+        ],
+      },
+      include: {
+        subject: { select: { id: true, name: true, color: true } },
+      },
+      orderBy: { startAt: 'asc' },
+    });
   }
 
   async getEventDetails(id: string, userId: string): Promise<Event> {
-    const event = await this.repository.findById(id);
-    if (!event) {
-      throw new NotFoundError('Event not found.');
-    }
-    if (event.userId !== userId) {
-      throw new ForbiddenError('You do not have permission to view this event.');
-    }
-    return event;
+    const event = await prisma.event.findUnique({
+      where: { id },
+      include: {
+        subject: { select: { id: true, name: true, color: true } },
+      },
+    });
+    return assertOwned(event, userId, 'Event');
   }
 
   async createEvent(
@@ -32,21 +40,29 @@ export class EventService {
       endAt: string;
       color: string;
       isAllDay: boolean;
+      eventType?: string;
       subjectId?: string | null;
     }
   ): Promise<Event> {
-    // Validate subject ownership
     if (data.subjectId) {
-      const subject = await prisma.subject.findUnique({ where: { id: data.subjectId } });
-      if (!subject || subject.userId !== userId) {
-        throw new NotFoundError('Subject not found or access denied.');
-      }
+      assertOwned(await prisma.subject.findUnique({ where: { id: data.subjectId } }), userId, 'Subject');
     }
 
-    return this.repository.create(userId, {
-      ...data,
-      startAt: new Date(data.startAt),
-      endAt: new Date(data.endAt),
+    return prisma.event.create({
+      data: {
+        userId,
+        title: data.title,
+        description: data.description || null,
+        startAt: new Date(data.startAt),
+        endAt: new Date(data.endAt),
+        color: data.color,
+        isAllDay: data.isAllDay,
+        eventType: data.eventType || 'EVENT',
+        subjectId: data.subjectId || null,
+      },
+      include: {
+        subject: { select: { id: true, name: true, color: true } },
+      },
     });
   }
 
@@ -60,41 +76,31 @@ export class EventService {
       endAt?: string;
       color?: string;
       isAllDay?: boolean;
+      eventType?: string;
       subjectId?: string | null;
     }
   ): Promise<Event> {
-    const event = await this.repository.findById(id);
-    if (!event) {
-      throw new NotFoundError('Event not found.');
-    }
-    if (event.userId !== userId) {
-      throw new ForbiddenError('Access to this event is denied.');
-    }
-
-    // Validate subject ownership
+    assertOwned(await prisma.event.findUnique({ where: { id } }), userId, 'Event');
     if (data.subjectId) {
-      const subject = await prisma.subject.findUnique({ where: { id: data.subjectId } });
-      if (!subject || subject.userId !== userId) {
-        throw new NotFoundError('Subject not found or access denied.');
-      }
+      assertOwned(await prisma.subject.findUnique({ where: { id: data.subjectId } }), userId, 'Subject');
     }
 
     const { startAt, endAt, ...rest } = data;
-    return this.repository.update(id, {
-      ...rest,
-      ...(startAt ? { startAt: new Date(startAt) } : {}),
-      ...(endAt ? { endAt: new Date(endAt) } : {}),
+    return prisma.event.update({
+      where: { id },
+      data: {
+        ...rest,
+        ...(startAt ? { startAt: new Date(startAt) } : {}),
+        ...(endAt ? { endAt: new Date(endAt) } : {}),
+      },
+      include: {
+        subject: { select: { id: true, name: true, color: true } },
+      },
     });
   }
 
   async deleteEvent(id: string, userId: string): Promise<void> {
-    const event = await this.repository.findById(id);
-    if (!event) {
-      throw new NotFoundError('Event not found.');
-    }
-    if (event.userId !== userId) {
-      throw new ForbiddenError('You do not have permission to delete this event.');
-    }
-    await this.repository.delete(id);
+    assertOwned(await prisma.event.findUnique({ where: { id } }), userId, 'Event');
+    await prisma.event.delete({ where: { id } });
   }
 }

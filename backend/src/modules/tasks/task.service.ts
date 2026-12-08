@@ -179,15 +179,27 @@ export class TaskService {
     try {
       const user = await prisma.user.findUnique({ where: { id: userId } });
       if (user) {
-        const lastActive = new Date(user.lastActiveAt);
-        const today = new Date();
-        const isSameDay = lastActive.toDateString() === today.toDateString();
-        if (!isSameDay) {
+        const startOfLastActive = new Date(user.lastActiveAt);
+        startOfLastActive.setHours(0, 0, 0, 0);
+
+        const startOfToday = new Date();
+        startOfToday.setHours(0, 0, 0, 0);
+
+        const diffDays = Math.round((startOfToday.getTime() - startOfLastActive.getTime()) / (1000 * 60 * 60 * 24));
+
+        let nextStreak = user.studyStreak;
+        if (user.studyStreak === 0 || diffDays === 1) {
+          nextStreak += 1;
+        } else if (diffDays > 1) {
+          nextStreak = 1;
+        }
+
+        if (diffDays > 0 || user.studyStreak === 0) {
           await prisma.user.update({
             where: { id: userId },
             data: {
-              studyStreak: { increment: 1 },
-              lastActiveAt: today,
+              studyStreak: nextStreak,
+              lastActiveAt: new Date(),
             },
           });
         }

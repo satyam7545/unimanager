@@ -1,45 +1,60 @@
-import { SubjectRepository } from './subject.repository';
-import { NotFoundError, ForbiddenError } from '../../utils/errors';
 import { Subject } from '@prisma/client';
+import { prisma } from '../../utils/prisma';
+import { assertOwned } from '../../utils/auth';
 
 export class SubjectService {
-  private repository = new SubjectRepository();
-
   async getAllSubjects(userId: string, filters: { semester?: string } = {}): Promise<Subject[]> {
-    return this.repository.findAllByUserId(userId, filters);
+    const { semester } = filters;
+    return prisma.subject.findMany({
+      where: {
+        userId,
+        ...(semester && { semester }),
+      },
+      orderBy: { name: 'asc' },
+    });
   }
 
   async getSubjectDetails(id: string, userId: string) {
-    const subject = await this.repository.findByIdAndUser(id, userId);
-    if (!subject) {
-      throw new NotFoundError('Subject not found or access denied.');
-    }
-    return subject;
+    const subject = await prisma.subject.findFirst({
+      where: { id, userId },
+      include: {
+        notes: {
+          select: { id: true, title: true, content: true, isPinned: true, isFavorite: true, updatedAt: true, attachments: true },
+        },
+        assignments: {
+          select: { id: true, title: true, description: true, deadline: true, status: true, priority: true, attachments: true },
+        },
+        resources: true,
+      },
+    });
+    return assertOwned(subject, userId, 'Subject');
   }
 
   async createSubject(userId: string, name: string, color: string, semester?: string | null): Promise<Subject> {
-    return this.repository.create(userId, name, color, semester);
+    return prisma.subject.create({
+      data: {
+        userId,
+        name,
+        color,
+        semester: semester || null,
+      },
+    });
   }
 
   async updateSubject(id: string, userId: string, name?: string, color?: string, semester?: string | null): Promise<Subject> {
-    const subject = await this.repository.findById(id);
-    if (!subject) {
-      throw new NotFoundError('Subject not found.');
-    }
-    if (subject.userId !== userId) {
-      throw new ForbiddenError('You do not have permission to update this subject.');
-    }
-    return this.repository.update(id, name, color, semester);
+    assertOwned(await prisma.subject.findUnique({ where: { id } }), userId, 'Subject');
+    return prisma.subject.update({
+      where: { id },
+      data: {
+        ...(name && { name }),
+        ...(color && { color }),
+        ...(semester !== undefined && { semester: semester || null }),
+      },
+    });
   }
 
   async deleteSubject(id: string, userId: string): Promise<void> {
-    const subject = await this.repository.findById(id);
-    if (!subject) {
-      throw new NotFoundError('Subject not found.');
-    }
-    if (subject.userId !== userId) {
-      throw new ForbiddenError('You do not have permission to delete this subject.');
-    }
-    await this.repository.delete(id);
+    assertOwned(await prisma.subject.findUnique({ where: { id } }), userId, 'Subject');
+    await prisma.subject.delete({ where: { id } });
   }
 }

@@ -23,8 +23,8 @@ export class CalendarController {
         prisma.event.findMany({
           where: {
             userId,
-            startAt: { gte: startDate },
-            endAt: { lte: endDate },
+            startAt: { lte: endDate },
+            endAt: { gte: startDate },
             ...(semester && {
               subject: { semester: String(semester) }
             })

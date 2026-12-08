@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Search,
@@ -477,19 +477,14 @@ export const CommandPalette: React.FC = () => {
   if (!commandPaletteOpen) return null;
 
   return (
-    <AnimatePresence>
+    <div
+      className="fixed inset-0 z-50 flex items-start justify-center pt-16 sm:pt-24 p-4 bg-black/75 backdrop-blur-md"
+      onClick={() => setCommandPaletteOpen(false)}
+    >
       <div
-        className="fixed inset-0 z-50 flex items-start justify-center pt-16 sm:pt-24 p-4 bg-black/75 backdrop-blur-md"
-        onClick={() => setCommandPaletteOpen(false)}
+        className="w-full max-w-xl bg-zinc-950/95 border border-white/10 rounded-2xl shadow-2xl shadow-primary/10 overflow-hidden flex flex-col max-h-[80vh]"
+        onClick={(e) => e.stopPropagation()}
       >
-        <motion.div
-          initial={{ opacity: 0, scale: 0.96, y: -10 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.96, y: -10 }}
-          transition={{ duration: 0.16, ease: 'easeOut' }}
-          className="w-full max-w-xl bg-zinc-950/95 border border-white/10 rounded-2xl shadow-2xl shadow-primary/10 overflow-hidden flex flex-col max-h-[80vh]"
-          onClick={(e) => e.stopPropagation()}
-        >
           {/* Search Input Bar */}
           <div className="p-4 border-b border-white/5 flex items-center gap-3 bg-white/[0.02]">
             <Search className="w-5 h-5 text-zinc-400 shrink-0" />
@@ -585,7 +580,7 @@ export const CommandPalette: React.FC = () => {
                       key={item.id}
                       onMouseEnter={() => setSelectedIndex(idx)}
                       onClick={() => item.action()}
-                      className={`p-2.5 rounded-xl cursor-pointer flex items-center justify-between transition-all ${
+                      className={`p-2.5 rounded-xl cursor-pointer flex items-center justify-between transition-colors duration-150 ${
                         isSelected
                           ? 'bg-primary/20 border border-primary/40 text-white shadow-sm shadow-primary/10'
                           : 'border border-transparent hover:bg-white/5 text-zinc-300'
@@ -657,8 +652,7 @@ export const CommandPalette: React.FC = () => {
               Type <span className="font-mono text-zinc-400">&gt;</span> for quick actions
             </div>
           </div>
-        </motion.div>
+        </div>
       </div>
-    </AnimatePresence>
   );
 };

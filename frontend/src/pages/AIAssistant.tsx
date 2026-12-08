@@ -16,8 +16,8 @@ import {
   ClipboardList,
   ArrowUpRight,
 } from 'lucide-react';
-import { api, BASE_URL } from '@/services/api';
-import { useAuthStore } from '@/features/auth/store/authStore';
+import { api } from '@/services/api';
+import { streamConversationMessage } from '@/features/ai/api/aiClient';
 import { GlassCard } from '@/components/GlassCard';
 import { AISettingsModal } from '@/features/ai/components/AISettingsModal';
 import { RAGInspectorModal } from '@/features/ai/components/RAGInspectorModal';
@@ -28,6 +28,7 @@ export const AIAssistant: React.FC = () => {
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState<'chat' | 'tools'>('chat');
   const [activeTool, setActiveTool] = useState<string | null>(null);
+  const [initialToolNoteId, setInitialToolNoteId] = useState<string>('');
 
   // Chat States
   const [confirmDeleteConvId, setConfirmDeleteConvId] = useState<string | null>(null);
@@ -42,39 +43,6 @@ export const AIAssistant: React.FC = () => {
   const [editingTitleText, setEditingTitleText] = useState('');
   const [isSending, setIsSending] = useState(false);
   const [streamingMessage, setStreamingMessage] = useState<string | null>(null);
-
-  // AI Tools Form States
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [plannerHours, setPlannerHours] = useState<number>(4);
-  const [selectedWeakSubjects, setSelectedWeakSubjects] = useState<string[]>([]);
-  const [selectedAssignmentId, setSelectedAssignmentId] = useState<string>('');
-  const [selectedProjectId, setSelectedProjectId] = useState<string>('');
-  const [selectedNoteId, setSelectedNoteId] = useState<string>('');
-  const [customTextContent, setCustomTextContent] = useState<string>('');
-  const [customTopic, setCustomTopic] = useState<string>('');
-  const [quizQuestionCount, setQuizQuestionCount] = useState<number>(5);
-
-  // AI Tools Results States
-  const [toolLoading, setToolLoading] = useState(false);
-  const [toolError, setToolError] = useState<string | null>(null);
-  const [pdfSummaryResult, setPdfSummaryResult] = useState<string>('');
-  const [ocrResult, setOcrResult] = useState<string>('');
-  const [plannerResult, setPlannerResult] = useState<any[]>([]);
-  const [assignmentTasks, setAssignmentTasks] = useState<any[]>([]);
-  const [revisionNotesResult, setRevisionNotesResult] = useState<string>('');
-  const [flashcardsResult, setFlashcardsResult] = useState<any[]>([]);
-  const [quizResult, setQuizResult] = useState<any[]>([]);
-  const [projectTasks, setProjectTasks] = useState<any[]>([]);
-
-  // Interactive UI Helper States
-  const [flashcardIndex, setFlashcardIndex] = useState(0);
-  const [flashcardFlipped, setFlashcardFlipped] = useState(false);
-  const [quizAnswers, setQuizAnswers] = useState<Record<number, string>>({});
-  const [showQuizExplanation, setShowQuizExplanation] = useState<Record<number, boolean>>({});
-  const [importState, setImportState] = useState<Record<string, 'idle' | 'loading' | 'success'>>({
-    note: 'idle',
-    tasks: 'idle',
-  });
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -105,43 +73,6 @@ export const AIAssistant: React.FC = () => {
     enabled: !!activeConvId && activeTab === 'chat',
   });
 
-  // Fetch contextual user workspace lists for Tools forms
-  const { data: subjectsList } = useQuery({
-    queryKey: ['subjects'],
-    queryFn: async () => {
-      const res = await api.get('/subjects');
-      return res.data.subjects;
-    },
-    enabled: activeTab === 'tools',
-  });
-
-  const { data: assignmentsList } = useQuery({
-    queryKey: ['assignments'],
-    queryFn: async () => {
-      const res = await api.get('/assignments');
-      return res.data.assignments;
-    },
-    enabled: activeTab === 'tools',
-  });
-
-  const { data: projectsList } = useQuery({
-    queryKey: ['projects'],
-    queryFn: async () => {
-      const res = await api.get('/projects');
-      return res.data.projects;
-    },
-    enabled: activeTab === 'tools',
-  });
-
-  const { data: notesList } = useQuery({
-    queryKey: ['notes'],
-    queryFn: async () => {
-      const res = await api.get('/notes');
-      return res.data.notes;
-    },
-    enabled: activeTab === 'tools',
-  });
-
   // Handle Note editor "Ask AI" deep link redirects
   useEffect(() => {
     const deepNoteId = localStorage.getItem('selectedNoteIdForAI');
@@ -149,10 +80,10 @@ export const AIAssistant: React.FC = () => {
       localStorage.removeItem('selectedNoteIdForAI');
       setActiveTab('tools');
       setActiveTool('revision-notes');
-      setSelectedNoteId(deepNoteId);
+      setInitialToolNoteId(deepNoteId);
       setMobileSidebarOpen(false);
     }
-  }, [notesList]);
+  }, []);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -214,216 +145,21 @@ export const AIAssistant: React.FC = () => {
     ]);
 
     try {
-      // 3. Retrieve auth token to authorize the SSE connection
-      const { accessToken } = useAuthStore.getState();
-
-      // 4. Construct URL and send request
-      const response = await fetch(`${BASE_URL}/ai/conversations/${activeConvId}/messages/stream`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${accessToken}`,
-        },
-        body: JSON.stringify({ content: textToSend, includeRag }),
+      await streamConversationMessage(activeConvId, textToSend, includeRag, {
+        onChunk: (chunk) => setStreamingMessage((prev) => (prev || '') + chunk),
+        onContext: (context) => setActiveRAGContext(context),
       });
 
-      if (!response.ok) {
-        let errText = '';
-        try {
-          const errData = await response.json();
-          errText = errData.message;
-        } catch {
-          errText = response.statusText;
-        }
-        throw new Error(errText || 'Failed to connect to AI streaming endpoint.');
-      }
-
-      if (!response.body) {
-        throw new Error('Response body is empty.');
-      }
-
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder('utf-8');
-      let buffer = '';
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        buffer += decoder.decode(value || new Uint8Array(), { stream: true });
-
-        const lines = buffer.split('\n');
-        buffer = lines.pop() || '';
-
-        for (const line of lines) {
-          const trimmed = line.trim();
-          if (!trimmed) continue;
-
-          if (trimmed.startsWith('data: ')) {
-            const dataStr = trimmed.slice(6);
-            try {
-              const parsed = JSON.parse(dataStr);
-              if (parsed.chunk) {
-                setStreamingMessage((prev) => (prev || '') + parsed.chunk);
-              } else if (parsed.context) {
-                setActiveRAGContext(parsed.context);
-              } else if (parsed.error) {
-                throw new Error(parsed.error);
-              }
-            } catch {
-              // Ignore line parse errors if incomplete
-            }
-          }
-        }
-      }
-
-      // 5. Success - invalidate queries to fetch clean DB state
       queryClient.invalidateQueries({ queryKey: ['aiMessages', activeConvId] });
       queryClient.invalidateQueries({ queryKey: ['aiConversations'] });
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error(err);
       queryClient.setQueryData(['aiMessages', activeConvId], previousMessages);
-      alert(`AI completion failed: ${err.message || 'Unknown streaming error.'}\n\nPlease check your AI Settings and ensure your local LLM server is running.`);
+      const message = err instanceof Error ? err.message : 'Unknown streaming error.';
+      alert(`AI completion failed: ${message}\n\nPlease check your AI Settings and ensure your local LLM server is running.`);
     } finally {
       setIsSending(false);
       setStreamingMessage(null);
-    }
-  };
-
-  // --- AI Study Tools Handlers ---
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files[0]) {
-      setSelectedFile(e.target.files[0]);
-    }
-  };
-
-  const handleToggleWeakSubject = (subjName: string) => {
-    setSelectedWeakSubjects((prev) =>
-      prev.includes(subjName) ? prev.filter((s) => s !== subjName) : [...prev, subjName]
-    );
-  };
-
-  const executeStudyTool = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setToolLoading(true);
-    setToolError(null);
-
-    setFlashcardIndex(0);
-    setFlashcardFlipped(false);
-    setQuizAnswers({});
-    setShowQuizExplanation({});
-
-    try {
-      if (activeTool === 'summarize-pdf') {
-        if (!selectedFile) throw new Error('Please upload a PDF document first.');
-        const formData = new FormData();
-        formData.append('file', selectedFile);
-        const res = await api.post('/ai/features/summarize-pdf', formData);
-        setPdfSummaryResult(res.data.summary);
-      } else if (activeTool === 'ocr-image') {
-        if (!selectedFile) throw new Error('Please upload an image document first.');
-        const formData = new FormData();
-        formData.append('file', selectedFile);
-        const res = await api.post('/ai/features/ocr-image', formData);
-        setOcrResult(res.data.text);
-      } else if (activeTool === 'study-planner') {
-        const res = await api.post('/ai/features/study-planner', {
-          availableHours: plannerHours,
-          weakSubjects: selectedWeakSubjects,
-        });
-        const parsed = JSON.parse(res.data.plan);
-        setPlannerResult(Array.isArray(parsed) ? parsed : []);
-      } else if (activeTool === 'assignment-assistant') {
-        if (!selectedAssignmentId) throw new Error('Please select an assignment to break down.');
-        const res = await api.post('/ai/features/assignment-assistant', {
-          assignmentId: selectedAssignmentId,
-        });
-        const parsed = JSON.parse(res.data.tasks);
-        setAssignmentTasks(Array.isArray(parsed) ? parsed : []);
-      } else if (activeTool === 'revision-notes') {
-        const res = await api.post('/ai/features/revision-notes', {
-          content: customTextContent,
-          noteId: selectedNoteId || undefined,
-        });
-        setRevisionNotesResult(res.data.notes);
-      } else if (activeTool === 'flashcards') {
-        const res = await api.post('/ai/features/flashcards', {
-          content: customTextContent,
-          noteId: selectedNoteId || undefined,
-          topic: customTopic || undefined,
-        });
-        const parsed = JSON.parse(res.data.flashcards);
-        setFlashcardsResult(Array.isArray(parsed) ? parsed : []);
-      } else if (activeTool === 'quiz') {
-        const res = await api.post('/ai/features/quiz', {
-          content: customTextContent,
-          noteId: selectedNoteId || undefined,
-          topic: customTopic || undefined,
-          questionCount: quizQuestionCount,
-        });
-        const parsed = JSON.parse(res.data.quiz);
-        setQuizResult(Array.isArray(parsed) ? parsed : []);
-      } else if (activeTool === 'project-assistant') {
-        if (!selectedProjectId) throw new Error('Please select a project board to suggest milestones.');
-        const res = await api.post('/ai/features/project-assistant', {
-          projectId: selectedProjectId,
-        });
-        const parsed = JSON.parse(res.data.tasks);
-        setProjectTasks(Array.isArray(parsed) ? parsed : []);
-      }
-    } catch (err: any) {
-      console.error(err);
-      setToolError(err.response?.data?.message || err.message || 'Execution error occurred during AI processing.');
-    } finally {
-      setToolLoading(false);
-    }
-  };
-
-  const handleSaveTextAsNote = async (title: string, content: string) => {
-    setImportState((prev) => ({ ...prev, note: 'loading' }));
-    try {
-      await api.post('/notes', {
-        title,
-        content,
-        isRichText: false,
-      });
-      setImportState((prev) => ({ ...prev, note: 'success' }));
-      queryClient.invalidateQueries({ queryKey: ['notes'] });
-      setTimeout(() => setImportState((prev) => ({ ...prev, note: 'idle' })), 2000);
-    } catch {
-      alert('Failed to save summary as a note.');
-      setImportState((prev) => ({ ...prev, note: 'idle' }));
-    }
-  };
-
-  const handleImportTasksToBoard = async (type: 'project' | 'assignment', targetId: string, list: any[]) => {
-    setImportState((prev) => ({ ...prev, tasks: 'loading' }));
-    try {
-      for (const t of list) {
-        const payload: any = {
-          title: t.title,
-          priority: t.priority || 'MEDIUM',
-          status: 'TODO',
-        };
-        if (type === 'project') {
-          payload.projectId = targetId;
-          payload.columnId = 'ideas';
-        } else {
-          payload.assignmentId = targetId;
-        }
-        await api.post('/tasks', payload);
-      }
-      setImportState((prev) => ({ ...prev, tasks: 'success' }));
-      if (type === 'project') {
-        queryClient.invalidateQueries({ queryKey: ['projectDetails', targetId] });
-      } else {
-        queryClient.invalidateQueries({ queryKey: ['assignments'] });
-      }
-      queryClient.invalidateQueries({ queryKey: ['dashboardSummary'] });
-      setTimeout(() => setImportState((prev) => ({ ...prev, tasks: 'idle' })), 2000);
-    } catch {
-      alert('Failed to sync tasks to the database board.');
-      setImportState((prev) => ({ ...prev, tasks: 'idle' }));
     }
   };
 
@@ -612,10 +348,7 @@ export const AIAssistant: React.FC = () => {
                 return (
                   <button
                     key={tool.id}
-                    onClick={() => {
-                      setActiveTool(tool.id);
-                      setToolError(null);
-                    }}
+                    onClick={() => setActiveTool(tool.id)}
                     className={`w-full p-2 rounded-xl border text-left flex items-center gap-2.5 transition-all truncate font-semibold text-xs ${
                       isSelected
                         ? 'border-primary/30 bg-primary/5 text-white'
@@ -698,10 +431,7 @@ export const AIAssistant: React.FC = () => {
                 return (
                   <GlassCard
                     key={tool.id}
-                    onClick={() => {
-                      setActiveTool(tool.id);
-                      setToolError(null);
-                    }}
+                    onClick={() => setActiveTool(tool.id)}
                     className="border-white/5 flex flex-col justify-between h-44 cursor-pointer relative group"
                     glowColor="rgba(139, 92, 246, 0.05)"
                   >
@@ -728,51 +458,8 @@ export const AIAssistant: React.FC = () => {
           <StudyToolRunner
             activeTool={activeTool}
             toolsList={toolsList}
-            setActiveTool={setActiveTool}
-            executeStudyTool={executeStudyTool}
-            toolLoading={toolLoading}
-            toolError={toolError}
-            selectedFile={selectedFile}
-            handleFileChange={handleFileChange}
-            plannerHours={plannerHours}
-            setPlannerHours={setPlannerHours}
-            selectedWeakSubjects={selectedWeakSubjects}
-            handleToggleWeakSubject={handleToggleWeakSubject}
-            selectedAssignmentId={selectedAssignmentId}
-            setSelectedAssignmentId={setSelectedAssignmentId}
-            selectedProjectId={selectedProjectId}
-            setSelectedProjectId={setSelectedProjectId}
-            selectedNoteId={selectedNoteId}
-            setSelectedNoteId={setSelectedNoteId}
-            customTopic={customTopic}
-            setCustomTopic={setCustomTopic}
-            customTextContent={customTextContent}
-            setCustomTextContent={setCustomTextContent}
-            quizQuestionCount={quizQuestionCount}
-            setQuizQuestionCount={setQuizQuestionCount}
-            subjectsList={subjectsList}
-            assignmentsList={assignmentsList}
-            projectsList={projectsList}
-            notesList={notesList}
-            pdfSummaryResult={pdfSummaryResult}
-            ocrResult={ocrResult}
-            plannerResult={plannerResult}
-            assignmentTasks={assignmentTasks}
-            projectTasks={projectTasks}
-            revisionNotesResult={revisionNotesResult}
-            flashcardsResult={flashcardsResult}
-            quizResult={quizResult}
-            flashcardIndex={flashcardIndex}
-            setFlashcardIndex={setFlashcardIndex}
-            flashcardFlipped={flashcardFlipped}
-            setFlashcardFlipped={setFlashcardFlipped}
-            quizAnswers={quizAnswers}
-            setQuizAnswers={setQuizAnswers}
-            showQuizExplanation={showQuizExplanation}
-            setShowQuizExplanation={setShowQuizExplanation}
-            importState={importState}
-            handleSaveTextAsNote={handleSaveTextAsNote}
-            handleImportTasksToEntity={handleImportTasksToBoard}
+            onClose={() => setActiveTool(null)}
+            initialNoteId={initialToolNoteId}
           />
         )}
       </main>

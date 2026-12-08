@@ -41,9 +41,12 @@ export const Register: React.FC<RegisterProps> = ({ onNavigateToLogin }) => {
 
   return (
     <div className="min-h-screen flex items-center justify-center p-4 relative">
+      {/* Draggable header region for frameless desktop window */}
+      <div className="fixed top-0 left-0 right-0 h-8 z-50" style={{ WebkitAppRegion: 'drag' } as any} />
+
       {/* Background ambient lights */}
       <div className="absolute top-1/4 left-1/4 w-72 h-72 rounded-full bg-primary/10 blur-[100px] pointer-events-none" />
-      <div className="absolute bottom-1/4 right-1/4 w-80 h-80 rounded-full bg-violet-500/10 blur-[100px] pointer-events-none" />
+      <div className="absolute bottom-1/4 right-1/4 w-80 h-80 rounded-full bg-sky-500/10 blur-[100px] pointer-events-none" />
 
       <div className="w-full max-w-md">
         <motion.div
@@ -52,7 +55,7 @@ export const Register: React.FC<RegisterProps> = ({ onNavigateToLogin }) => {
           transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
           className="text-center mb-8"
         >
-          <div className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-gradient-to-tr from-primary to-violet-400 shadow-lg shadow-primary/20 mb-4">
+          <div className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-gradient-to-tr from-primary to-sky-400 shadow-lg shadow-primary/20 mb-4">
             <span className="font-extrabold text-white text-lg">UM</span>
           </div>
           <h2 className="text-3xl font-extrabold tracking-tight text-white">Create Account</h2>

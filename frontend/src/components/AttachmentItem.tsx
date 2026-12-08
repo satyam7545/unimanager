@@ -9,7 +9,12 @@ import {
   Paperclip
 } from 'lucide-react';
 import { usePdfViewerStore } from '@/store/pdfViewerStore';
-import { API_HOST } from '@/services/api';
+import {
+  formatFileSize as formatBytes,
+  isImageFile,
+  isPdfFile,
+  resolveAttachmentUrl,
+} from '@/utils/attachments';
 
 export interface AttachmentData {
   id: string;
@@ -19,20 +24,7 @@ export interface AttachmentData {
   fileType?: string;
 }
 
-export const formatBytes = (bytes?: number): string => {
-  if (!bytes || bytes <= 0) return '';
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-};
-
-export const isPdfFile = (fileName: string = '', fileType: string = ''): boolean => {
-  return fileName.toLowerCase().endsWith('.pdf') || fileType.toLowerCase().includes('pdf');
-};
-
-export const isImageFile = (fileName: string = '', fileType: string = ''): boolean => {
-  return /\.(png|jpe?g|webp|gif|svg)$/i.test(fileName) || fileType.toLowerCase().startsWith('image/');
-};
+export { formatBytes, isPdfFile, isImageFile };
 
 /**
  * Compact Attachment Pill — ideal for assignment cards, kanban tiles, and note snippets
@@ -42,19 +34,14 @@ export const AttachmentPill: React.FC<{
   className?: string;
   compact?: boolean;
 }> = ({ attachment, className = '', compact = false }) => {
-  const { openPdf } = usePdfViewerStore();
-  const fileUrl = `${API_HOST}${attachment.filePath}`;
+  const { openAttachment } = usePdfViewerStore();
+  const fileUrl = resolveAttachmentUrl(attachment.filePath);
   const isPdf = isPdfFile(attachment.fileName, attachment.fileType);
   const isImg = isImageFile(attachment.fileName, attachment.fileType);
 
   const handleClick = (e: React.MouseEvent) => {
     e.stopPropagation();
-    openPdf({
-      url: fileUrl,
-      title: attachment.fileName,
-      size: attachment.fileSize,
-      type: attachment.fileType,
-    });
+    openAttachment(attachment);
   };
 
   const handleDownload = (e: React.MouseEvent) => {
@@ -73,7 +60,7 @@ export const AttachmentPill: React.FC<{
       role="button"
       tabIndex={0}
       title={`Click to preview ${attachment.fileName} in app`}
-      className={`group/pill inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border transition-all cursor-pointer select-none ${
+      className={`group/pill inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border transition-colors duration-150 active:scale-[0.97] cursor-pointer select-none ${
         isPdf
           ? 'bg-rose-500/10 hover:bg-rose-500/20 text-rose-200 border-rose-500/20 hover:border-rose-500/40 shadow-sm shadow-rose-950/30'
           : isImg
@@ -134,19 +121,14 @@ export const AttachmentCard: React.FC<{
   onDelete?: (id: string) => void;
   isDeleting?: boolean;
 }> = ({ attachment, onDelete, isDeleting = false }) => {
-  const { openPdf } = usePdfViewerStore();
-  const fileUrl = `${API_HOST}${attachment.filePath}`;
+  const { openAttachment } = usePdfViewerStore();
+  const fileUrl = resolveAttachmentUrl(attachment.filePath);
   const isPdf = isPdfFile(attachment.fileName, attachment.fileType);
   const isImg = isImageFile(attachment.fileName, attachment.fileType);
 
   const handlePreview = (e: React.MouseEvent) => {
     e.stopPropagation();
-    openPdf({
-      url: fileUrl,
-      title: attachment.fileName,
-      size: attachment.fileSize,
-      type: attachment.fileType,
-    });
+    openAttachment(attachment);
   };
 
   const handleDownload = (e: React.MouseEvent) => {
@@ -160,7 +142,7 @@ export const AttachmentCard: React.FC<{
   };
 
   return (
-    <div className="group relative flex items-center justify-between p-3 rounded-xl border border-white/5 bg-zinc-900/50 hover:bg-zinc-900/90 hover:border-white/10 transition-all duration-200">
+    <div className="group relative flex items-center justify-between p-3 rounded-xl border border-white/5 bg-zinc-900/50 hover:bg-zinc-900/90 hover:border-white/10 transition-colors duration-200">
       {/* File Info */}
       <div
         onClick={handlePreview}
@@ -217,7 +199,7 @@ export const AttachmentCard: React.FC<{
         <button
           type="button"
           onClick={handlePreview}
-          className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary text-xs font-semibold border border-primary/20 transition-all hover:scale-105 active:scale-95"
+          className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary text-xs font-semibold border border-primary/20 transition-[background-color,transform] duration-150 active:scale-[0.97]"
           title="Preview in app"
         >
           <Eye className="w-3.5 h-3.5" />
@@ -227,7 +209,7 @@ export const AttachmentCard: React.FC<{
         <button
           type="button"
           onClick={handleDownload}
-          className="p-1.5 text-zinc-400 hover:text-white rounded-lg hover:bg-white/5 border border-transparent hover:border-white/5 transition-all"
+          className="p-1.5 text-zinc-400 hover:text-white rounded-lg hover:bg-white/5 border border-transparent hover:border-white/5 transition-colors duration-150 active:scale-[0.97]"
           title="Download a copy"
         >
           <Download className="w-3.5 h-3.5" />
@@ -243,7 +225,7 @@ export const AttachmentCard: React.FC<{
               }
             }}
             disabled={isDeleting}
-            className="p-1.5 text-zinc-500 hover:text-rose-400 rounded-lg hover:bg-rose-500/10 border border-transparent hover:border-rose-500/20 transition-all"
+            className="p-1.5 text-zinc-500 hover:text-rose-400 rounded-lg hover:bg-rose-500/10 border border-transparent hover:border-rose-500/20 transition-colors duration-150 active:scale-[0.97]"
             title="Delete file"
           >
             <Trash2 className="w-3.5 h-3.5" />

@@ -1,24 +1,88 @@
-import { NoteRepository, NoteFilters } from './note.repository';
-import { NotFoundError, ForbiddenError } from '../../utils/errors';
 import { Note } from '@prisma/client';
 import { prisma } from '../../utils/prisma';
+import { assertOwned } from '../../utils/auth';
+
+export interface NoteFilters {
+  search?: string;
+  folderId?: string | null;
+  subjectId?: string | null;
+  isPinned?: boolean;
+  isFavorite?: boolean;
+  semester?: string | null;
+}
 
 export class NoteService {
-  private repository = new NoteRepository();
+  async getAllNotes(userId: string, filters: NoteFilters = {}) {
+    const { search, folderId, subjectId, isPinned, isFavorite, semester } = filters;
 
-  async getAllNotes(userId: string, filters: NoteFilters = {}): Promise<any[]> {
-    return this.repository.findAllByUserId(userId, filters);
+    return prisma.note.findMany({
+      where: {
+        userId,
+        AND: [
+          search
+            ? {
+                OR: [
+                  { title: { contains: search } },
+                  { content: { contains: search } },
+                ],
+              }
+            : {},
+          folderId !== undefined ? { folderId } : {},
+          subjectId !== undefined ? { subjectId } : {},
+          isPinned !== undefined ? { isPinned } : {},
+          isFavorite !== undefined ? { isFavorite } : {},
+          semester
+            ? {
+                OR: [
+                  { semester },
+                  { subject: { semester } },
+                ],
+              }
+            : {},
+        ],
+      },
+      select: {
+        id: true,
+        title: true,
+        isRichText: true,
+        isPinned: true,
+        isFavorite: true,
+        folderId: true,
+        subjectId: true,
+        semester: true,
+        userId: true,
+        createdAt: true,
+        updatedAt: true,
+        tags: true,
+        subject: { select: { id: true, name: true, color: true, semester: true } },
+        attachments: { select: { id: true, fileName: true, fileType: true, fileSize: true } },
+      },
+      orderBy: [
+        { isPinned: 'desc' },
+        { updatedAt: 'desc' },
+      ],
+    });
   }
 
   async getNoteDetails(id: string, userId: string): Promise<Note> {
-    const note = await this.repository.findById(id);
-    if (!note) {
-      throw new NotFoundError('Note not found.');
+    const note = await prisma.note.findUnique({
+      where: { id },
+      include: {
+        tags: true,
+        subject: { select: { id: true, name: true, color: true, semester: true } },
+        attachments: true,
+      },
+    });
+    return assertOwned(note, userId, 'Note');
+  }
+
+  private async validateParents(userId: string, folderId?: string | null, subjectId?: string | null): Promise<void> {
+    if (folderId) {
+      assertOwned(await prisma.folder.findUnique({ where: { id: folderId } }), userId, 'Folder');
     }
-    if (note.userId !== userId) {
-      throw new ForbiddenError('You do not have permission to view this note.');
+    if (subjectId) {
+      assertOwned(await prisma.subject.findUnique({ where: { id: subjectId } }), userId, 'Subject');
     }
-    return note;
   }
 
   async createNote(
@@ -32,23 +96,22 @@ export class NoteService {
       semester?: string | null;
     }
   ): Promise<Note> {
-    // 1. Validate parent folder ownership
-    if (data.folderId) {
-      const folder = await prisma.folder.findUnique({ where: { id: data.folderId } });
-      if (!folder || folder.userId !== userId) {
-        throw new NotFoundError('Folder not found or access denied.');
-      }
-    }
+    await this.validateParents(userId, data.folderId, data.subjectId);
 
-    // 2. Validate subject ownership
-    if (data.subjectId) {
-      const subject = await prisma.subject.findUnique({ where: { id: data.subjectId } });
-      if (!subject || subject.userId !== userId) {
-        throw new NotFoundError('Subject not found or access denied.');
-      }
-    }
-
-    return this.repository.create(userId, data);
+    return prisma.note.create({
+      data: {
+        userId,
+        title: data.title,
+        content: data.content,
+        isRichText: data.isRichText ?? false,
+        folderId: data.folderId || null,
+        subjectId: data.subjectId || null,
+        semester: data.semester || null,
+      },
+      include: {
+        tags: true,
+      },
+    });
   }
 
   async updateNote(
@@ -66,48 +129,68 @@ export class NoteService {
     },
     tags?: string[]
   ): Promise<Note> {
-    // 1. Fetch note to verify ownership
-    const note = await this.repository.findById(id);
-    if (!note) {
-      throw new NotFoundError('Note not found.');
-    }
-    if (note.userId !== userId) {
-      throw new ForbiddenError('Access to this note is denied.');
-    }
+    assertOwned(await prisma.note.findUnique({ where: { id } }), userId, 'Note');
+    await this.validateParents(userId, data.folderId, data.subjectId);
 
-    // 2. Validate parent folder ownership
-    if (data.folderId) {
-      const folder = await prisma.folder.findUnique({ where: { id: data.folderId } });
-      if (!folder || folder.userId !== userId) {
-        throw new NotFoundError('Folder not found or access denied.');
-      }
-    }
+    const tagIds = tags ? await this.findOrCreateTags(userId, tags) : undefined;
 
-    // 3. Validate subject ownership
-    if (data.subjectId) {
-      const subject = await prisma.subject.findUnique({ where: { id: data.subjectId } });
-      if (!subject || subject.userId !== userId) {
-        throw new NotFoundError('Subject not found or access denied.');
-      }
-    }
-
-    // 4. Handle tag creations and mapping if tags list is passed
-    let tagIds: string[] | undefined = undefined;
-    if (tags) {
-      tagIds = await this.repository.findOrCreateTags(userId, tags);
-    }
-
-    return this.repository.update(id, data, tagIds);
+    return prisma.note.update({
+      where: { id },
+      data: {
+        ...data,
+        ...(tagIds && {
+          tags: {
+            set: tagIds.map((tagId) => ({ id: tagId })),
+          },
+        }),
+      },
+      include: {
+        tags: true,
+        subject: { select: { id: true, name: true, color: true, semester: true } },
+      },
+    });
   }
 
   async deleteNote(id: string, userId: string): Promise<void> {
-    const note = await this.repository.findById(id);
-    if (!note) {
-      throw new NotFoundError('Note not found.');
+    assertOwned(await prisma.note.findUnique({ where: { id } }), userId, 'Note');
+    await prisma.note.delete({ where: { id } });
+  }
+
+  private async findOrCreateTags(userId: string, tagNames: string[]): Promise<string[]> {
+    const trimmedNames = tagNames.map((n) => n.trim()).filter((n) => n.length > 0);
+    const uniqueNames = [...new Set(trimmedNames)];
+
+    if (uniqueNames.length === 0) {
+      return [];
     }
-    if (note.userId !== userId) {
-      throw new ForbiddenError('You do not have permission to delete this note.');
+
+    const existingTags = await prisma.tag.findMany({
+      where: { userId, name: { in: uniqueNames } },
+    });
+
+    const existingNames = new Set(existingTags.map((t) => t.name));
+    const missingNames = uniqueNames.filter((name) => !existingNames.has(name));
+
+    if (missingNames.length > 0) {
+      await prisma.tag.createMany({
+        data: missingNames.map((name) => ({
+          name,
+          userId,
+          color: '#8B5CF6',
+        })),
+        skipDuplicates: true,
+      });
+
+      const newTags = await prisma.tag.findMany({
+        where: { userId, name: { in: missingNames } },
+      });
+
+      existingTags.push(...newTags);
     }
-    await this.repository.delete(id);
+
+    const tagMap = new Map(existingTags.map((t) => [t.name, t.id]));
+    return trimmedNames
+      .map((name) => tagMap.get(name))
+      .filter((id): id is string => id !== undefined);
   }
 }
