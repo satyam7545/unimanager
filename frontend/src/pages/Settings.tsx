@@ -37,8 +37,13 @@ export const Settings: React.FC = () => {
 
   // Mutations
   const importMutation = useMutation({
-    mutationFn: async (backup: any) => {
-      return api.post('/backup/import', { backup });
+    mutationFn: async (payload: { type: 'zip'; file: File } | { type: 'json'; backup: any }) => {
+      if (payload.type === 'zip') {
+        const formData = new FormData();
+        formData.append('file', payload.file);
+        return api.post('/backup/import', formData);
+      }
+      return api.post('/backup/import', { backup: payload.backup });
     },
     onSuccess: () => {
       setImportState('success');
@@ -51,7 +56,7 @@ export const Settings: React.FC = () => {
     },
     onError: (err: any) => {
       setImportState('idle');
-      setErrorMessage(err.response?.data?.message || err.message || 'Import failed.');
+      setErrorMessage(err?.message || 'Import failed.');
     },
   });
 
@@ -59,23 +64,21 @@ export const Settings: React.FC = () => {
     setExportState('loading');
     setErrorMessage(null);
     try {
-      const res = await api.get('/backup/export');
-      const backupObj = res.data.data.backup;
-
-      // Force direct download of JSON file in client browser
-      const dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(backupObj, null, 2));
+      const blob = await api.blob('/backup/export-zip');
+      const blobUrl = URL.createObjectURL(blob);
       const downloadAnchor = document.createElement('a');
-      downloadAnchor.setAttribute('href', dataStr);
-      downloadAnchor.setAttribute('download', `unimanager_backup_${new Date().toISOString().split('T')[0]}.json`);
+      downloadAnchor.href = blobUrl;
+      downloadAnchor.download = `unimanager_backup_${new Date().toISOString().split('T')[0]}.zip`;
       document.body.appendChild(downloadAnchor);
       downloadAnchor.click();
       downloadAnchor.remove();
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
 
       setExportState('success');
       setTimeout(() => setExportState('idle'), 2000);
     } catch (err: any) {
       setExportState('idle');
-      setErrorMessage('Export failed. Make sure backend service is active.');
+      setErrorMessage(err?.message || 'Export failed. Make sure backend service is active.');
     }
   };
 
@@ -84,6 +87,11 @@ export const Settings: React.FC = () => {
     if (e.target.files && e.target.files[0]) {
       const file = e.target.files[0];
       setSelectedFile(file);
+
+      if (file.name.toLowerCase().endsWith('.zip')) {
+        setParsedBackupData({ __zipArchive: true, name: file.name, size: file.size });
+        return;
+      }
 
       const reader = new FileReader();
       reader.onload = (event) => {
@@ -94,7 +102,7 @@ export const Settings: React.FC = () => {
           }
           setParsedBackupData(parsed);
         } catch (err: any) {
-          setErrorMessage('Invalid file contents. Select a valid unimanager_backup.json file.');
+          setErrorMessage('Invalid file contents. Select a valid .zip or .json UniManager backup file.');
           setSelectedFile(null);
           setParsedBackupData(null);
         }
@@ -106,7 +114,11 @@ export const Settings: React.FC = () => {
   const triggerImportAction = () => {
     if (!parsedBackupData) return;
     setImportState('loading');
-    importMutation.mutate(parsedBackupData);
+    if (parsedBackupData.__zipArchive && selectedFile) {
+      importMutation.mutate({ type: 'zip', file: selectedFile });
+      return;
+    }
+    importMutation.mutate({ type: 'json', backup: parsedBackupData });
   };
 
   // Sync preferences to localStorage
@@ -193,20 +205,20 @@ export const Settings: React.FC = () => {
           <GlassCard hoverEffect={false} className="border-white/5">
             <div className="flex items-center gap-3 border-b border-white/5 pb-4 mb-4">
               <Database className="w-5 h-5 text-primary" />
-              <h4 className="font-bold text-sm text-white">Workspace Backups (JSON)</h4>
+              <h4 className="font-bold text-sm text-white">Workspace Backups (ZIP & JSON)</h4>
             </div>
 
             <div className="space-y-6">
               <p className="text-[11px] text-zinc-500 leading-normal">
-                UniManager allows you to download a complete backup file containing subjects, custom notes, planner logs, calendar events, and projects. You can upload this backup on any device to restore your exact workspace.
+                Export a complete ZIP archive containing your database (<code className="text-zinc-300">backup.json</code>), readable notes (<code className="text-zinc-300">notes/*.md</code>), and all uploaded PDFs, images, and attachments (<code className="text-zinc-300">files/</code>). Import supports both <code className="text-zinc-300">.zip</code> archives and legacy <code className="text-zinc-300">.json</code> backups.
               </p>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 select-none">
                 {/* Export Card */}
                 <div className="p-4 rounded-xl border border-white/5 bg-white/[0.01] text-center flex flex-col justify-between h-36">
                   <div>
-                    <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-wide">Export Database</span>
-                    <span className="text-[10px] text-zinc-500 block mt-1">Download local records as a JSON file.</span>
+                    <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-wide">Export Database & Files</span>
+                    <span className="text-[10px] text-zinc-500 block mt-1">Download database, notes, PDFs, and files as a ZIP archive.</span>
                   </div>
                   <button
                     disabled={exportState !== 'idle'}
@@ -220,15 +232,15 @@ export const Settings: React.FC = () => {
                     ) : (
                       <Download className="w-3.5 h-3.5" />
                     )}
-                    <span>{exportState === 'loading' ? 'Exporting...' : exportState === 'success' ? 'Exported!' : 'Export JSON'}</span>
+                    <span>{exportState === 'loading' ? 'Exporting...' : exportState === 'success' ? 'Exported!' : 'Export ZIP'}</span>
                   </button>
                 </div>
 
                 {/* Import Card */}
                 <div className="p-4 rounded-xl border border-white/5 bg-white/[0.01] text-center flex flex-col justify-between h-36 relative">
                   <div>
-                    <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-wide">Import Database</span>
-                    <span className="text-[10px] text-zinc-500 block mt-1">Upload a JSON backup file to overwrite local state.</span>
+                    <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-wide">Import Backup</span>
+                    <span className="text-[10px] text-zinc-500 block mt-1">Upload a .zip or .json backup to restore workspace & files.</span>
                   </div>
                   
                   {parsedBackupData ? (
@@ -244,12 +256,12 @@ export const Settings: React.FC = () => {
                     <div className="border border-dashed border-white/10 hover:border-white/20 p-2 rounded-lg text-center cursor-pointer transition-colors relative h-9 flex items-center justify-center">
                       <input
                         type="file"
-                        accept=".json"
+                        accept=".zip,.json"
                         onChange={handleFileChange}
                         className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
                       />
                       <span className="text-[10px] text-zinc-400 font-semibold truncate px-2">
-                        {selectedFile ? selectedFile.name : 'Select JSON backup...'}
+                        {selectedFile ? selectedFile.name : 'Select .zip or .json backup...'}
                       </span>
                     </div>
                   )}
@@ -268,11 +280,21 @@ export const Settings: React.FC = () => {
               <h3 className="text-base font-bold text-white leading-none">Database Restore Confirmation</h3>
             </div>
             
-            <p className="text-xs text-zinc-400 leading-relaxed mb-6 select-text">
-              Caution! Proceeding with restoring this backup file will completely clear your active course subjects, notes, planner tasks, events, and projects. 
+            <p className="text-xs text-zinc-400 leading-relaxed mb-4 select-text">
+              Caution! Proceeding with restoring this backup file will completely clear your active course subjects, notes, attachments, planner tasks, events, and projects.
               <br /><br />
               This action is <code className="text-orange-500 font-bold">destructive</code> and cannot be undone. Are you sure you want to overwrite your workspace?
             </p>
+
+            {parsedBackupData?.__zipArchive ? (
+              <div className="mb-5 px-3 py-2 rounded-lg bg-white/[0.03] border border-white/5 text-[11px] text-zinc-300 tabular-nums">
+                Archive: {parsedBackupData.name} ({(parsedBackupData.size / (1024 * 1024)).toFixed(2)} MB)
+              </div>
+            ) : parsedBackupData?.data && (
+              <div className="mb-5 px-3 py-2 rounded-lg bg-white/[0.03] border border-white/5 text-[11px] text-zinc-300 tabular-nums">
+                Includes {parsedBackupData.data.notes?.length ?? 0} notes · {parsedBackupData.data.attachments?.length ?? 0} attachments · {parsedBackupData.data.files?.length ?? 0} files
+              </div>
+            )}
 
             <div className="flex gap-3">
               <button

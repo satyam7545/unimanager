@@ -36,3 +36,9 @@ uploads/
 
 # Debug
 *.tsbuildinfo
+
+# Local agent/audit/prompt docs
+.agents/
+AUDIT_REPORT.md
+PROJECT.md
+prompt.md

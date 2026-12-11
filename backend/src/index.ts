@@ -71,9 +71,9 @@ app.use(
   })
 );
 
-// Body Parser — increased limit for backup imports
-app.use(express.json({ limit: '50mb' }));
-app.use(express.urlencoded({ extended: true, limit: '50mb' }));
+// Body Parser — increased limit for backup imports with embedded files/PDFs
+app.use(express.json({ limit: '250mb' }));
+app.use(express.urlencoded({ extended: true, limit: '250mb' }));
 
 // API Routes
 app.use('/api/v1', apiRouter);

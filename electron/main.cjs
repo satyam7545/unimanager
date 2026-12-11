@@ -1,5 +1,5 @@
 require('v8-compile-cache');
-const { app, BrowserWindow, ipcMain, shell, nativeTheme, globalShortcut } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, nativeTheme, globalShortcut, session } = require('electron');
 const path = require('path');
 const http = require('http');
 const { spawn } = require('child_process');
@@ -396,6 +396,15 @@ ipcMain.on('window-close', () => {
 });
 
 app.whenReady().then(() => {
+  session.defaultSession.on('will-download', (_event, item) => {
+    const filename = item.getFilename() || 'unimanager_backup.json';
+    const isBackup = filename.startsWith('unimanager_backup_');
+    item.setSaveDialogOptions({
+      title: isBackup ? 'Save UniManager Backup' : 'Save File',
+      defaultPath: path.join(app.getPath('downloads'), filename),
+    });
+  });
+
   createMainWindow();
   if (!isDev) {
     // Start backend in next tick so the window has time to render instantly without being blocked by sync FS calls

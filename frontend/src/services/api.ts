@@ -148,6 +148,18 @@ api.put = (endpoint: string, body?: any, options?: Omit<RequestOptions, 'method'
 api.stream = (endpoint: string, body?: any, options?: Omit<RequestOptions, 'method' | 'bodyData'>): Promise<Response> =>
   fetchWithAuth(endpoint, { ...options, method: 'POST', bodyData: body });
 
+api.blob = async (endpoint: string, options?: Omit<RequestOptions, 'method'>): Promise<Blob> => {
+  try {
+    const response = await fetchWithAuth(endpoint, { ...options, method: 'GET' });
+    return await response.blob();
+  } catch (error) {
+    if (error instanceof APIError) {
+      throw error;
+    }
+    throw new APIError(error instanceof Error ? error.message : 'Network connection failure', 0);
+  }
+};
+
 api.patch = (endpoint: string, body?: any, options?: Omit<RequestOptions, 'method' | 'bodyData'>) =>
   api(endpoint, { ...options, method: 'PATCH', bodyData: body });
 

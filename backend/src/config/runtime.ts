@@ -42,7 +42,7 @@ export function loadRuntimeEnv(): void {
 
   if (!process.env.DATABASE_URL) {
     process.env.DATABASE_URL = 'mysql://user:password@localhost:3306/unimanager';
-    console.warn('⚠️ WARNING: DATABASE_URL was not set in .env; applied default database URL.');
+    console.warn('⚠️ WARNING: DATABASE_URL was not set in .env; applied default local database URL.');
   }
 
   if (!process.env.JWT_ACCESS_SECRET || !process.env.JWT_REFRESH_SECRET) {

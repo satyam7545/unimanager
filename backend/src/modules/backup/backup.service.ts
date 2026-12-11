@@ -1,8 +1,68 @@
+import fs from 'fs';
+import path from 'path';
+import JSZip from 'jszip';
 import { prisma } from '../../utils/prisma';
 import { BadRequestError } from '../../utils/errors';
+import { findUploadedFile, getPrimaryUploadDir } from '../../utils/uploads';
+
+export interface BackupFileEntry {
+  filename: string;
+  contentBase64: string;
+  size: number;
+}
+
+const SUPPORTED_BACKUP_VERSIONS = new Set(['1.0.0', '1.1.0']);
+const UPLOAD_PATH_REGEX = /\/?uploads\/([^\s"'`<>)]+)/g;
+
+function sanitizeArchiveFilename(raw: string, fallback: string): string {
+  const cleaned = raw.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').trim();
+  return cleaned.slice(0, 120) || fallback;
+}
+
+function extractUploadFilenames(
+  attachments: Array<{ filePath?: string | null }>,
+  notes: Array<{ content?: string | null }>,
+  resources: Array<{ url?: string | null }>
+): string[] {
+  const names = new Set<string>();
+
+  const addCandidate = (rawPath: string) => {
+    const withoutQuery = rawPath.split('?')[0];
+    let decoded = withoutQuery;
+    try {
+      decoded = decodeURIComponent(withoutQuery);
+    } catch {
+      // keep raw if malformed URI encoding
+    }
+    const base = path.basename(decoded);
+    if (base && base !== '.' && base !== '..') {
+      names.add(base);
+    }
+  };
+
+  for (const att of attachments) {
+    if (att.filePath) {
+      addCandidate(att.filePath);
+    }
+  }
+
+  const scanText = (text?: string | null) => {
+    if (!text) return;
+    UPLOAD_PATH_REGEX.lastIndex = 0;
+    let match: RegExpExecArray | null;
+    while ((match = UPLOAD_PATH_REGEX.exec(text)) !== null) {
+      addCandidate(match[1]);
+    }
+  };
+
+  for (const note of notes) scanText(note.content);
+  for (const res of resources) scanText(res.url);
+
+  return Array.from(names);
+}
 
 export class BackupService {
-  // Export User Database to structured JSON
+  // Export User Database + uploaded files (PDFs, images, attachments) to structured JSON
   async exportData(userId: string) {
     const [
       subjects,
@@ -18,6 +78,7 @@ export class BackupService {
       notifications,
       aiSettings,
       attachments,
+      conversations,
     ] = await Promise.all([
       prisma.subject.findMany({ where: { userId } }),
       prisma.folder.findMany({ where: { userId } }),
@@ -32,10 +93,33 @@ export class BackupService {
       prisma.notification.findMany({ where: { userId } }),
       prisma.aISetting.findMany({ where: { userId } }),
       prisma.attachment.findMany({ where: { userId } }),
+      prisma.conversation.findMany({ where: { userId }, include: { messages: true } }),
     ]);
 
+    const referencedFiles = extractUploadFilenames(attachments, notes, resources);
+    const files: BackupFileEntry[] = [];
+    const missingFiles: string[] = [];
+
+    for (const filename of referencedFiles) {
+      const resolvedPath = findUploadedFile(filename);
+      if (!resolvedPath) {
+        missingFiles.push(filename);
+        continue;
+      }
+      try {
+        const buffer = await fs.promises.readFile(resolvedPath);
+        files.push({
+          filename,
+          contentBase64: buffer.toString('base64'),
+          size: buffer.length,
+        });
+      } catch {
+        missingFiles.push(filename);
+      }
+    }
+
     return {
-      version: '1.0.0',
+      version: '1.1.0',
       exportedAt: new Date().toISOString(),
       userId,
       data: {
@@ -55,13 +139,102 @@ export class BackupService {
           apiKey: null,
         })),
         attachments,
+        conversations,
+        files,
+        missingFiles,
       },
     };
   }
 
-  // Import JSON Dump and overwrite user's database records
-  async importData(userId: string, dump: any) {
-    if (!dump || dump.version !== '1.0.0' || !dump.data) {
+  // Export User Database + uploaded files (PDFs, images, attachments) + notes (.md) as a ZIP archive
+  async exportZipBuffer(userId: string): Promise<Buffer> {
+    const dump = await this.exportData(userId);
+    const zip = new JSZip();
+
+    // Store raw files in files/ folder and keep backup.json lightweight (without duplicate base64)
+    const { files = [], ...jsonData } = dump.data;
+    const filesFolder = zip.folder('files');
+    for (const file of files) {
+      if (filesFolder && file.contentBase64) {
+        filesFolder.file(path.basename(file.filename), Buffer.from(file.contentBase64, 'base64'));
+      }
+    }
+
+    // Export readable Markdown copies of all notes in notes/ folder
+    const notesFolder = zip.folder('notes');
+    const usedNoteNames = new Set<string>();
+    for (const note of jsonData.notes || []) {
+      if (!notesFolder) break;
+      const baseTitle = sanitizeArchiveFilename(note.title || 'Untitled Note', 'Untitled Note');
+      let fileName = `${baseTitle}.md`;
+      let suffix = 2;
+      while (usedNoteNames.has(fileName.toLowerCase())) {
+        fileName = `${baseTitle} (${suffix++}).md`;
+      }
+      usedNoteNames.add(fileName.toLowerCase());
+      const markdown = `# ${note.title || 'Untitled Note'}\n\n${note.content || ''}\n`;
+      notesFolder.file(fileName, markdown);
+    }
+
+    const zipDump = {
+      ...dump,
+      data: {
+        ...jsonData,
+        files: files.map((f) => ({ filename: f.filename, size: f.size })),
+      },
+    };
+    zip.file('backup.json', JSON.stringify(zipDump, null, 2));
+
+    return zip.generateAsync({
+      type: 'nodebuffer',
+      compression: 'DEFLATE',
+      compressionOptions: { level: 6 },
+    });
+  }
+
+  // Import ZIP backup archive containing backup.json and files/
+  async importZipBuffer(userId: string, zipBuffer: Buffer) {
+    let zip: JSZip;
+    try {
+      zip = await JSZip.loadAsync(zipBuffer);
+    } catch {
+      throw new BadRequestError('Invalid ZIP backup archive.');
+    }
+
+    const backupEntry = zip.file('backup.json');
+    if (!backupEntry) {
+      throw new BadRequestError('Backup archive is missing backup.json.');
+    }
+
+    let dump: any;
+    try {
+      const rawJson = await backupEntry.async('string');
+      dump = JSON.parse(rawJson);
+    } catch {
+      throw new BadRequestError('backup.json inside the archive is not valid JSON.');
+    }
+
+    const binaryFiles: Array<{ filename: string; buffer: Buffer }> = [];
+    for (const entry of Object.values(zip.files)) {
+      if (!entry.dir && entry.name.startsWith('files/')) {
+        const safeName = path.basename(entry.name);
+        if (safeName && safeName !== '.' && safeName !== '..') {
+          const buffer = await entry.async('nodebuffer');
+          binaryFiles.push({ filename: safeName, buffer });
+        }
+      }
+    }
+
+    return this.importData(userId, dump, binaryFiles);
+  }
+
+  // Import JSON Dump and overwrite user's database records + uploaded files
+  async importData(
+    userId: string,
+    dump: any,
+    externalFiles: Array<{ filename: string; buffer: Buffer }> = []
+  ) {
+    if (!dump || !SUPPORTED_BACKUP_VERSIONS.has(dump.version) || !dump.data) {
       throw new BadRequestError('Invalid backup file structure or unsupported version.');
     }
 
@@ -79,11 +252,17 @@ export class BackupService {
       notifications = [],
       aiSettings = [],
       attachments = [],
+      conversations = [],
+      files = [],
     } = dump.data;
+
+    const validTagIds = new Set<string>(tags.map((t: any) => t.id).filter(Boolean));
 
     // Run clean-up and import operations inside a database transaction to prevent corruption on failure
     await prisma.$transaction(async (tx) => {
       // 1. CLEAR existing records in correct child-to-parent order to satisfy constraints
+      await tx.message.deleteMany({ where: { conversation: { userId } } });
+      await tx.conversation.deleteMany({ where: { userId } });
       await tx.habitLog.deleteMany({ where: { habit: { userId } } });
       await tx.task.deleteMany({ where: { userId } });
       await tx.attachment.deleteMany({ where: { userId } });
@@ -286,7 +465,10 @@ export class BackupService {
             userId,
             createdAt: new Date(n.createdAt),
             tags: {
-              connect: (n.tags || []).map((t: any) => ({ id: t.id })),
+              connect: (n.tags || [])
+                .map((t: any) => t.id)
+                .filter((id: string) => validTagIds.has(id))
+                .map((id: string) => ({ id })),
             },
           },
         });
@@ -353,6 +535,79 @@ export class BackupService {
           });
         }
       }
-    });
+
+      // Re-create AI Conversations & Messages
+      if (conversations.length > 0) {
+        await tx.conversation.createMany({
+          data: conversations.map((conv: any) => ({
+            id: conv.id,
+            title: conv.title,
+            userId,
+            createdAt: new Date(conv.createdAt),
+          })),
+        });
+
+        const allMessages = conversations.flatMap((conv: any) =>
+          (conv.messages || []).map((msg: any) => ({
+            id: msg.id,
+            role: msg.role,
+            content: msg.content,
+            conversationId: conv.id,
+            createdAt: new Date(msg.createdAt),
+          }))
+        );
+
+        if (allMessages.length > 0) {
+          await tx.message.createMany({
+            data: allMessages,
+          });
+        }
+      }
+    }, { timeout: 30000, maxWait: 10000 });
+
+    // Restore uploaded binary files (PDFs, images, attachments) to active uploads directory
+    let restoredFiles = 0;
+    const filesToWrite: Array<{ filename: string; buffer: Buffer }> = [...externalFiles];
+
+    if (Array.isArray(files)) {
+      for (const file of files) {
+        if (file && typeof file.filename === 'string' && typeof file.contentBase64 === 'string') {
+          filesToWrite.push({
+            filename: file.filename,
+            buffer: Buffer.from(file.contentBase64, 'base64'),
+          });
+        }
+      }
+    }
+
+    if (filesToWrite.length > 0) {
+      const uploadDir = getPrimaryUploadDir();
+      await fs.promises.mkdir(uploadDir, { recursive: true });
+
+      for (const file of filesToWrite) {
+        const safeName = path.basename(file.filename);
+        if (!safeName || safeName === '.' || safeName === '..') {
+          continue;
+        }
+        const targetPath = path.join(uploadDir, safeName);
+        await fs.promises.writeFile(targetPath, file.buffer);
+        restoredFiles++;
+      }
+    }
+
+    return {
+      restoredCounts: {
+        subjects: subjects.length,
+        notes: notes.length,
+        attachments: attachments.length,
+        files: restoredFiles,
+        assignments: assignments.length,
+        tasks: tasks.length,
+        projects: projects.length,
+        habits: habits.length,
+        events: events.length,
+        conversations: conversations.length,
+      },
+    };
   }
 }
